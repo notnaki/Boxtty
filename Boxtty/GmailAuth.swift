@@ -92,6 +92,7 @@ enum GmailAuth {
         let code = try await catcher.code()
         let tokens = try await exchange(code: code, verifier: verifier, creds: creds)
         let email = try await userEmail(token: tokens.accessToken)
+        guard email.contains("@") else { throw AuthError.token("could not resolve account email") }
         tokens.save(email)
         ConnectedAccounts.add(email)
         return email
@@ -106,7 +107,10 @@ enum GmailAuth {
     }
 
     static func accessToken(for email: String, forceRefresh: Bool = false) async throws -> String {
-        guard var t = OAuthTokens.load(email) ?? OAuthTokens.loadLegacy() else { throw AuthError.token("not connected") }
+        // Legacy fallback only pre-migration (no per-account files yet) — otherwise account B could
+        // pick up account A's leftover legacy token.
+        let stored = OAuthTokens.load(email) ?? (accounts.isEmpty ? OAuthTokens.loadLegacy() : nil)
+        guard var t = stored else { throw AuthError.token("not connected") }
         if (t.isExpired || forceRefresh), let rt = t.refreshToken, let creds = GoogleCreds.load() {
             t = try await refresh(rt, creds); t.save(email)
         }
@@ -123,7 +127,9 @@ enum GmailAuth {
     static func migrateLegacyIfNeeded() async {
         guard accounts.isEmpty, var t = OAuthTokens.loadLegacy() else { return }
         if t.isExpired, let rt = t.refreshToken, let creds = GoogleCreds.load() { t = (try? await refresh(rt, creds)) ?? t }
-        let email = (try? await userEmail(token: t.accessToken)) ?? "gmail"
+        // Don't finalize on a failed email lookup — that permanently mislabels the account "gmail"
+        // (breaks IMAP IDLE auth + send From). Bail and retry next launch; legacy file stays put.
+        guard let email = try? await userEmail(token: t.accessToken), email.contains("@") else { return }
         t.save(email); ConnectedAccounts.add(email)
         try? FileManager.default.removeItem(at: OAuthTokens.legacyURL)
     }
