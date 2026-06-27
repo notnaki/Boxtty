@@ -110,7 +110,8 @@ final class AppState: ObservableObject {
                 let data = try await source.attachmentData(messageId: mid, attachmentId: att.attachmentId)
                 let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-                let url = dir.appendingPathComponent(att.name)
+                let safe = (att.name as NSString).lastPathComponent   // strip any path components ⇒ no traversal out of ~/Downloads
+                let url = dir.appendingPathComponent(safe.isEmpty ? "attachment" : safe)
                 try data.write(to: url)
                 toast = Toast(text: "saved \(att.name)", undoable: false)
                 NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -453,6 +454,7 @@ final class AppState: ObservableObject {
               inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
         let msg = Outgoing(to: recipient, cc: cc, bcc: bcc, subject: subject, body: body,
+                           htmlBody: GmailSource.plainToHTML(body),
                            from: accounts.first?.email ?? "",
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let isReply = threadGmailId != nil
@@ -479,6 +481,20 @@ final class AppState: ObservableObject {
             }
         }
         if !isReal { toast = Toast(text: "message sent", undoable: false) }
+    }
+    func saveDraft(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
+                   inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
+        let msg = Outgoing(to: to.trimmingCharacters(in: .whitespaces), cc: cc, bcc: bcc, subject: subject, body: body,
+                           htmlBody: GmailSource.plainToHTML(body), from: accounts.first?.email ?? "",
+                           inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
+        let connected = isConnected
+        Task {
+            do {
+                try await source.saveDraft(msg)
+                if connected { toast = Toast(text: "draft saved", undoable: false); reload() }
+                else { toast = Toast(text: "draft saved", undoable: false) }
+            } catch { toast = Toast(text: "draft failed: \(error)", undoable: false) }
+        }
     }
     private var scopeAccountId: Int {
         if case .account(let id) = scope { return id }

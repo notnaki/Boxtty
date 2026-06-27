@@ -66,7 +66,7 @@ struct MailAttachment: Hashable {
     var size: Int            // bytes
     var attachmentId: String
     var partIndex: Int
-    var humanSize: String { GmailSource.humanSize(size) }
+    var humanSize: String { Boxtty.humanSize(size) }
 }
 
 struct Message: Identifiable, Hashable {
@@ -92,6 +92,14 @@ enum MailboxScope: Hashable {
 }
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
+
+func humanSize(_ bytes: Int) -> String {
+    let kb = 1024, mb = kb * 1024, gb = mb * 1024
+    if bytes >= gb { return String(format: "%.1f GB", Double(bytes) / Double(gb)) }
+    if bytes >= mb { return String(format: "%.1f MB", Double(bytes) / Double(mb)) }
+    if bytes >= kb { return "\(bytes / kb) KB" }
+    return "\(bytes) B"
+}
 
 func shortTime(_ date: Date) -> String {
     let cal = Calendar.current

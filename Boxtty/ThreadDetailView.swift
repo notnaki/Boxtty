@@ -124,7 +124,7 @@ private struct MessageBlock: View {
     private var attachmentRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(message.attachments, id: \.attachmentId) { att in
+                ForEach(message.attachments, id: \.self) { att in
                     Button { state.saveAttachment(att, from: message) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: Self.icon(att.mime)).font(.system(size: 11))

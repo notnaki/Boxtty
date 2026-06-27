@@ -51,6 +51,13 @@ struct ComposeView: View {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
+                Button {
+                    state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
+                                    inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
+                                    threadGmailId: state.composeSeed.threadGmailId)
+                    dismiss()
+                } label: { Text("save draft").font(Theme.mono(12, .medium)) }
+                .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
             }

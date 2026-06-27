@@ -152,11 +152,20 @@ enum SelfCheck {
         check(sasl == "user=a@b.com\u{01}auth=Bearer TOK\u{01}\u{01}", "imap: xoauth2 SASL format")
 
         // ── T3: attachments — size formatting + base64url decode (download path) ──
-        check(GmailSource.humanSize(500) == "500 B", "attach: bytes")
-        check(GmailSource.humanSize(2048) == "2 KB", "attach: KB")
-        check(GmailSource.humanSize(5 * 1024 * 1024) == "5.0 MB", "attach: MB")
+        check(humanSize(500) == "500 B", "attach: bytes")
+        check(humanSize(2048) == "2 KB", "attach: KB")
+        check(humanSize(5 * 1024 * 1024) == "5.0 MB", "attach: MB")
         let dec = GmailSource.decodeBase64URLData("aGVsbG8")   // "hello", unpadded base64url
         check(dec.flatMap { String(data: $0, encoding: .utf8) } == "hello", "attach: base64url decodes to bytes")
+
+        // ── T4: HTML compose + drafts ──
+        check(GmailSource.plainToHTML("a <b> & c\nd") == "a &lt;b&gt; &amp; c<br>\nd", "compose: plainToHTML escapes + nl2br")
+        let alt = GmailSource.buildRFC822(Outgoing(to: "x@y.com", subject: "s", body: "hi", htmlBody: "<p>hi</p>"), from: "me@x.com")
+        check(alt.contains("multipart/alternative"), "compose: html -> multipart/alternative")
+        check(alt.contains("text/html") && alt.contains("text/plain"), "compose: both alt parts present")
+        check(alt.contains("--==boxtty-alt==--"), "compose: alternative boundary closed")
+        let plain = GmailSource.buildRFC822(Outgoing(to: "x@y.com", subject: "s", body: "hi"), from: "me@x.com")
+        check(!plain.contains("multipart"), "compose: no htmlBody -> stays text/plain")
 
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

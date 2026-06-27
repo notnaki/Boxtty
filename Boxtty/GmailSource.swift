@@ -250,6 +250,13 @@ struct GmailSource: MailSource {
         _ = try await request("messages/send", method: "POST", json: body)
     }
 
+    func saveDraft(_ msg: Outgoing) async throws {
+        let raw = Self.buildRFC822(msg, from: msg.from.isEmpty ? accountEmail : msg.from)
+        var message: [String: Any] = ["raw": Data(raw.utf8).base64URLString]
+        if let tid = msg.threadId { message["threadId"] = tid }
+        _ = try await request("drafts", method: "POST", json: ["message": message])
+    }
+
     /// Hand-built RFC-5322 message (ports Caelis `compose.rs::build_send_bytes`).
     static func buildRFC822(_ m: Outgoing, from: String) -> String {
         func clean(_ s: String) -> String { s.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ") }
@@ -268,11 +275,35 @@ struct GmailSource: MailSource {
             lines.append("References: \(clean(refs))")
         }
         lines.append("MIME-Version: 1.0")
-        lines.append("Content-Type: text/plain; charset=UTF-8")
-        lines.append("Content-Transfer-Encoding: 8bit")
-        lines.append("")
-        lines.append(m.body)
+        if let html = m.htmlBody?.nilIfEmpty {
+            let b = "==boxtty-alt=="
+            lines.append("Content-Type: multipart/alternative; boundary=\"\(b)\"")
+            lines.append("")
+            lines.append("--\(b)")
+            lines.append("Content-Type: text/plain; charset=UTF-8")
+            lines.append("Content-Transfer-Encoding: 8bit")
+            lines.append("")
+            lines.append(m.body)
+            lines.append("--\(b)")
+            lines.append("Content-Type: text/html; charset=UTF-8")
+            lines.append("Content-Transfer-Encoding: 8bit")
+            lines.append("")
+            lines.append(html)
+            lines.append("--\(b)--")
+        } else {
+            lines.append("Content-Type: text/plain; charset=UTF-8")
+            lines.append("Content-Transfer-Encoding: 8bit")
+            lines.append("")
+            lines.append(m.body)
+        }
         return lines.joined(separator: "\r\n")
+    }
+
+    /// Plain text ⇒ a minimal, safe HTML alternative (escape, then newlines to <br>).
+    static func plainToHTML(_ text: String) -> String {
+        let esc = text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        return esc.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "<br>\n")
     }
 
     /// RFC 2047 encoded-word for headers with non-ASCII (e.g. an emoji subject).
@@ -303,13 +334,6 @@ struct GmailSource: MailSource {
         }
         walk(payload)
         return out.filter { !$0.attachmentId.isEmpty }
-    }
-    static func humanSize(_ bytes: Int) -> String {
-        let kb = 1024, mb = kb * 1024, gb = mb * 1024
-        if bytes >= gb { return String(format: "%.1f GB", Double(bytes) / Double(gb)) }
-        if bytes >= mb { return String(format: "%.1f MB", Double(bytes) / Double(mb)) }
-        if bytes >= kb { return "\(bytes / kb) KB" }
-        return "\(bytes) B"
     }
     static func decodeBase64URLData(_ b64url: String) -> Data? {
         var t = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
