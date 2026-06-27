@@ -198,12 +198,14 @@ enum SelfCheck {
         check(MailRule(field: "subject", op: "contains", value: "report", action: "read").matches(rt), "rule: subject contains")
         check(!MailRule(field: "from", op: "is", value: "nope", action: "trash").matches(rt), "rule: is rejects mismatch")
         check(!MailRule(field: "from", op: "contains", value: "", action: "star").matches(rt), "rule: empty value never matches")
+        check(MailRule(field: "from", op: "is", value: "boss@co.com", action: "trash").matches(rt), "rule: is matches email exactly")
 
         // ── markdown compose ──
         check(GmailSource.markdownToHTML("a **b** c").contains("<strong>b</strong>"), "md: bold")
         check(GmailSource.markdownToHTML("a *b* c").contains("<em>b</em>"), "md: italic")
         check(GmailSource.markdownToHTML("[x](https://y.com)").contains("<a href=\"https://y.com\">x</a>"), "md: link")
         check(GmailSource.markdownToHTML("`c`").contains("<code>c</code>"), "md: code")
+        check(!GmailSource.markdownToHTML("a * b *").contains("<em>"), "md: spaced asterisks not italic")
 
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)

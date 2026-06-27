@@ -369,7 +369,7 @@ struct GmailSource: MailSource {
         }
         sub("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)", "<a href=\"$2\">$1</a>")   // [text](url)
         sub("\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>")                                    // **bold**
-        sub("(^|[^*])\\*([^*\\n]+)\\*", "$1<em>$2</em>")                                        // *italic*
+        sub("(^|[^*])\\*(\\S(?:[^*\\n]*\\S)?)\\*", "$1<em>$2</em>")                          // *italic* (non-space bounded)
         sub("`([^`]+)`", "<code>$1</code>")                                                         // `code`
         return html
     }

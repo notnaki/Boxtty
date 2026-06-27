@@ -49,7 +49,7 @@ final class Config: ObservableObject {
         "read": "u", "snooze": "z", "compose": "c", "reply": "r", "replyAll": "a", "forward": "f", "spam": "!",
     ]
     @Published var keymap: [String: String] = Config.defaultKeymap
-    func actionForKey(_ key: String) -> String? { keymap.first { $0.value == key }?.key }
+    func actionForKey(_ key: String) -> String? { key.isEmpty ? nil : keymap.first { $0.value == key }?.key }
 
     var rowPad: CGFloat { compact ? 7 : 11 }
     static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }

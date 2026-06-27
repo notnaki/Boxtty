@@ -29,6 +29,7 @@ final class AppState: ObservableObject {
     @Published var aiKind: AIKind = .summarize
     @Published var aiThreadId: Int?
     private var scheduleTimer: Timer?
+    private var sendingScheduled = Set<UUID>()
     @Published var composeOpen = false
     @Published var paletteOpen = false
     @Published var connectOpen = false
@@ -97,20 +98,30 @@ final class AppState: ObservableObject {
         fireDueScheduled()
     }
     private func fireDueScheduled() {
+        guard isConnected else { return }   // never fire through the mock source or while disconnected (would drop the message)
         let now = Date()
-        let due = scheduled.filter { $0.sendAt <= now }
+        let due = scheduled.filter { $0.sendAt <= now && !sendingScheduled.contains($0.id) }
         guard !due.isEmpty else { return }
         let from = accounts.first?.email ?? ""
         for item in due {
+            sendingScheduled.insert(item.id)   // in-flight guard ⇒ the next tick can't re-fire a slow send
             let msg = Outgoing(to: item.to, cc: item.cc, bcc: item.bcc, subject: item.subject, body: item.body,
                                htmlBody: composeHTML(item.body), from: from,
                                inReplyTo: item.inReplyTo, references: item.references, threadId: item.threadId)
-            Task { try? await source.send(msg) }
+            Task { [weak self] in
+                do {
+                    try await self?.source.send(msg)
+                    guard let self else { return }
+                    self.scheduled.removeAll { $0.id == item.id }   // remove only on success ⇒ no silent loss
+                    self.sendingScheduled.remove(item.id)
+                    ScheduledItem.save(self.scheduled)
+                    self.reload()
+                } catch {
+                    self?.sendingScheduled.remove(item.id)   // keep it; retry next tick
+                    self?.toast = Toast(text: "scheduled send failed — will retry", undoable: false)
+                }
+            }
         }
-        let dueIds = Set(due.map(\.id))
-        scheduled.removeAll { dueIds.contains($0.id) }
-        ScheduledItem.save(scheduled)
-        if isConnected { reload() }
     }
     private func onThreadsChanged() {
         guard hydrated else { return }

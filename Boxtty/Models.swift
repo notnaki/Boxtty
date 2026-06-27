@@ -107,13 +107,12 @@ struct MailRule: Codable, Identifiable, Hashable {
     func matches(_ t: MailThread) -> Bool {
         let v = value.lowercased().trimmingCharacters(in: .whitespaces)
         guard !v.isEmpty else { return false }
-        let hay = (field == "subject" ? t.subject : "\(t.sender) \(t.fromEmail ?? "")").lowercased()
-        switch op {
-        case "contains":     return hay.contains(v)
-        case "not_contains": return !hay.contains(v)
-        case "is":           return hay == v
-        default:             return false
+        if op == "is" {
+            if field == "subject" { return t.subject.lowercased() == v }
+            return t.sender.lowercased() == v || (t.fromEmail ?? "").lowercased() == v
         }
+        let hay = (field == "subject" ? t.subject : "\(t.sender) \(t.fromEmail ?? "")").lowercased()
+        return op == "not_contains" ? !hay.contains(v) : hay.contains(v)
     }
     static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/rules.json") }
     static func load() -> [MailRule] {
