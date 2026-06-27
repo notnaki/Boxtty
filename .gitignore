@@ -14,9 +14,9 @@ Boxtty.xcodeproj/
 .swiftpm/
 Package.resolved
 
-# built artifacts that must never collide with the Boxtty/ sources
-/Boxtty.app
-/boxtty
+# NOTE: do NOT ignore "boxtty"/"Boxtty.app" by name — macOS git is case-insensitive,
+# so those patterns would also exclude the Boxtty/ source directory. The built
+# binary + .app live in dist/ (ignored above) instead.
 
 # secrets live OUTSIDE the repo (~/.config/boxtty/oauth.toml, tokens.json) — never commit them
 oauth.toml
