@@ -14,22 +14,28 @@ struct ConnectAccountView: View {
                 Image(systemName: "lock.shield").font(.system(size: 11)).foregroundStyle(config.accent)
                 Text("scope: full mail access (read, modify, send)").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
             }
-            if state.isConnected, let acc = state.accounts.first {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill").foregroundStyle(config.accent)
-                    Text("connected as \(acc.email)").font(Theme.mono(11.5)).foregroundStyle(Theme.body)
+            if state.isConnected {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(state.accounts) { acc in
+                        HStack(spacing: 8) {
+                            Circle().fill(Theme.accountTint(acc.id)).frame(width: 8, height: 8)
+                            Text(acc.email).font(Theme.mono(11.5)).foregroundStyle(Theme.body)
+                            Spacer()
+                            Button { state.disconnectAccount(acc.email) } label: {
+                                Image(systemName: "xmark.circle").font(.system(size: 12)).foregroundStyle(Theme.faint)
+                            }.buttonStyle(.plain).help("remove account")
+                        }
+                    }
                 }
+                .padding(10).background(Theme.surface2.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
             }
             HStack {
-                if state.isConnected {
-                    Button("disconnect") { state.disconnect() }.buttonStyle(.plain).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
-                }
                 Spacer()
                 Button("close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.plain).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
                 Button { state.connectGmail() } label: {
                     HStack(spacing: 6) {
                         if state.connecting { ProgressView().controlSize(.small) }
-                        Text(state.connecting ? "waiting for browser…" : "sign in with Google").font(Theme.mono(12, .medium))
+                        Text(state.connecting ? "waiting for browser…" : state.isConnected ? "add another account" : "sign in with Google").font(Theme.mono(12, .medium))
                     }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).disabled(state.connecting)

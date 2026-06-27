@@ -4,6 +4,7 @@ struct GmailSource: MailSource {
     let label = "gmail"
     private let base = "https://gmail.googleapis.com/gmail/v1/users/me/"
     var accountEmail: String = ""   // used as the From: header when sending
+    var accountId: Int = 1
 
     /// One Gmail REST call. Retries once on 401 with a force-refreshed token —
     /// a server-side-invalidated token would otherwise brick every request.
@@ -19,10 +20,10 @@ struct GmailSource: MailSource {
             let (data, resp) = try await URLSession.shared.data(for: req)
             return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        var token = try await GmailAuth.accessToken()
+        var token = try await GmailAuth.accessToken(for: accountEmail)
         var (data, status) = try await attempt(token)
         if status == 401 {
-            token = try await GmailAuth.accessToken(forceRefresh: true)
+            token = try await GmailAuth.accessToken(for: accountEmail, forceRefresh: true)
             (data, status) = try await attempt(token)
         }
         guard (200..<300).contains(status) else {
@@ -138,9 +139,9 @@ struct GmailSource: MailSource {
             let http = resp as? HTTPURLResponse
             return (data, http?.value(forHTTPHeaderField: "Content-Type"), http?.statusCode ?? 0)
         }
-        var token = try await GmailAuth.accessToken()
+        var token = try await GmailAuth.accessToken(for: accountEmail)
         var (data, ctype, status) = try await attempt(token)
-        if status == 401 { token = try await GmailAuth.accessToken(forceRefresh: true); (data, ctype, status) = try await attempt(token) }
+        if status == 401 { token = try await GmailAuth.accessToken(for: accountEmail, forceRefresh: true); (data, ctype, status) = try await attempt(token) }
         guard (200..<300).contains(status) else { throw AuthError.token("gmail batch \(status)") }
         guard let respBoundary = Self.boundary(fromContentType: ctype),
               let text = String(data: data, encoding: .utf8) else { throw AuthError.token("gmail batch: no boundary") }
@@ -195,7 +196,7 @@ struct GmailSource: MailSource {
         let partyField = (isSent || isDraft) ? header("to") : replyTarget
         let display = Self.displayName(partyField)
         return MailThread(
-            id: Self.stableId(gid), accountId: 1,
+            id: Self.stableId(gid) &+ (accountId &* 1_000_000_007), accountId: accountId,
             sender: display.isEmpty ? "(no recipient)" : display,
             subject: subject.isEmpty ? "(no subject)" : subject,
             snippet: (last?.snippet ?? "").decodingHTMLEntities,
@@ -281,9 +282,9 @@ struct GmailSource: MailSource {
             let (d, r) = try await URLSession.shared.data(for: req)
             return (d, (r as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        var token = try await GmailAuth.accessToken()
+        var token = try await GmailAuth.accessToken(for: accountEmail)
         var (data, status) = try await attempt(token)
-        if status == 401 { token = try await GmailAuth.accessToken(forceRefresh: true); (data, status) = try await attempt(token) }
+        if status == 401 { token = try await GmailAuth.accessToken(for: accountEmail, forceRefresh: true); (data, status) = try await attempt(token) }
         if status == 404 { return (true, nil) }                 // cursor too old ⇒ force full resync
         guard (200..<300).contains(status) else { throw AuthError.token("gmail history \(status)") }
         return Self.historyChanged(data)

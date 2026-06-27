@@ -207,6 +207,11 @@ enum SelfCheck {
         check(GmailSource.markdownToHTML("`c`").contains("<code>c</code>"), "md: code")
         check(!GmailSource.markdownToHTML("a * b *").contains("<em>"), "md: spaced asterisks not italic")
 
+        // ── multi-account routing (prefix/split) ──
+        check(AggregateSource.prefix(2, "abc") == "2\u{1}abc", "multi: prefix encodes account")
+        check(AggregateSource.split("2\u{1}abc")?.0 == 2 && AggregateSource.split("2\u{1}abc")?.1 == "abc", "multi: split decodes account + id")
+        check(AggregateSource.split("noprefix") == nil, "multi: unprefixed id has no account")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

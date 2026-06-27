@@ -55,7 +55,7 @@ final class GmailIdle: @unchecked Sendable {
     /// One connected session: auth, SELECT INBOX, then IDLE until a change,
     /// the connection drops, or a ~25-min refresh fires (to renew the token).
     private func session() async throws {
-        let token = try await GmailAuth.accessToken()
+        let token = try await GmailAuth.accessToken(for: email)
         try await openTLS()
         _ = try await readLine()                                  // server greeting
         try await command("AUTHENTICATE XOAUTH2 \(Self.xoauth2(user: email, token: token))")

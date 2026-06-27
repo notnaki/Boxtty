@@ -399,34 +399,43 @@ final class AppState: ObservableObject {
 
     // ── Gmail ─────────────────────────────────────────────────────────────
     @Published var connecting = false
-    private var idle: GmailIdle?
-    func autoConnect() { if GmailAuth.isConnected { Task { await activateGmail() } } }
+    private var idleManagers: [GmailIdle] = []
+    func autoConnect() { Task { await GmailAuth.migrateLegacyIfNeeded(); if GmailAuth.isConnected { await activate() } } }
     func connectGmail() {
         connecting = true
         Task {
             defer { connecting = false }
-            do { _ = try await GmailAuth.connect(); await activateGmail(); connectOpen = false }
+            do { _ = try await GmailAuth.connect(); await activate(); connectOpen = false }
             catch { toast = Toast(text: "connect failed: \(error)", undoable: false) }
         }
     }
-    private func activateGmail() async {
-        let email = (try? await GmailAuth.userEmail()) ?? "gmail"
-        accounts = [Account(id: 1, email: email, provider: .gmail)]
-        useSource(GmailSource(accountEmail: email)); startPolling()
-        if configRef?.syncIdle ?? true { startIdle(email: email) }   // instant push; the poll stays as a backstop
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-        toast = Toast(text: "connected \(email)", undoable: false)
-    }
-    private func startIdle(email: String) {
-        idle?.stop()
-        let mgr = GmailIdle(email: email) { [weak self] in
-            Task { @MainActor in if self?.isConnected == true { self?.reload() } }
+    /// Build the aggregate source over every connected account and start sync (poll + per-account IDLE).
+    private func activate() async {
+        let emails = GmailAuth.accounts
+        guard !emails.isEmpty else { return }
+        accounts = emails.enumerated().map { Account(id: $0.offset + 1, email: $0.element, provider: .gmail) }
+        let srcs: [(Int, GmailSource)] = accounts.map { ($0.id, GmailSource(accountEmail: $0.email, accountId: $0.id)) }
+        useSource(AggregateSource(srcs))
+        startPolling()
+        idleManagers.forEach { $0.stop() }; idleManagers = []
+        if configRef?.syncIdle ?? true {
+            for acc in accounts {
+                let mgr = GmailIdle(email: acc.email) { [weak self] in
+                    Task { @MainActor in if self?.isConnected == true { self?.reload() } }
+                }
+                idleManagers.append(mgr); mgr.start()
+            }
         }
-        idle = mgr
-        mgr.start()
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        toast = Toast(text: "connected \(accounts.count == 1 ? accounts[0].email : "\(accounts.count) accounts")", undoable: false)
+    }
+    func disconnectAccount(_ email: String) {
+        GmailAuth.disconnect(email)
+        if GmailAuth.accounts.isEmpty { disconnect() } else { Task { await activate() } }
     }
     func disconnect() {
-        stopPolling(); idle?.stop(); idle = nil; OAuthTokens.clear()
+        stopPolling(); idleManagers.forEach { $0.stop() }; idleManagers = []
+        GmailAuth.disconnectAll()
         accounts = Mock.accounts; bodies.removeAll()
         source = MockMailSource(); threads = Mock.threads
         toast = Toast(text: "disconnected", undoable: false)
