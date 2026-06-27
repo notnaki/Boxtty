@@ -144,6 +144,13 @@ enum SelfCheck {
         check(GmailSource.historyChanged(noChange).newHistoryId == "555", "history: cursor advanced on no-change")
         check(GmailSource.historyChanged(changed).changed == true, "history: records present -> changed")
 
+        // ── IMAP IDLE (instant push) — pure helpers ──
+        check(GmailIdle.isChangeNotification("* 4 EXISTS"), "imap: EXISTS is a change")
+        check(GmailIdle.isChangeNotification("* 2 EXPUNGE"), "imap: EXPUNGE is a change")
+        check(!GmailIdle.isChangeNotification("a3 OK IDLE terminated"), "imap: tagged OK is not a change")
+        let sasl = Data(base64Encoded: GmailIdle.xoauth2(user: "a@b.com", token: "TOK")).flatMap { String(data: $0, encoding: .utf8) }
+        check(sasl == "user=a@b.com\u{01}auth=Bearer TOK\u{01}\u{01}", "imap: xoauth2 SASL format")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

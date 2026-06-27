@@ -186,6 +186,7 @@ final class AppState: ObservableObject {
 
     // ── Gmail ─────────────────────────────────────────────────────────────
     @Published var connecting = false
+    private var idle: GmailIdle?
     func autoConnect() { if GmailAuth.isConnected { Task { await activateGmail() } } }
     func connectGmail() {
         connecting = true
@@ -199,10 +200,19 @@ final class AppState: ObservableObject {
         let email = (try? await GmailAuth.userEmail()) ?? "gmail"
         accounts = [Account(id: 1, email: email, provider: .gmail)]
         useSource(GmailSource(accountEmail: email)); startPolling()
+        startIdle(email: email)   // instant push; the poll stays as a backstop
         toast = Toast(text: "connected \(email)", undoable: false)
     }
+    private func startIdle(email: String) {
+        idle?.stop()
+        let mgr = GmailIdle(email: email) { [weak self] in
+            Task { @MainActor in if self?.isConnected == true { self?.reload() } }
+        }
+        idle = mgr
+        mgr.start()
+    }
     func disconnect() {
-        stopPolling(); OAuthTokens.clear()
+        stopPolling(); idle?.stop(); idle = nil; OAuthTokens.clear()
         accounts = Mock.accounts; bodies.removeAll()
         source = MockMailSource(); threads = Mock.threads
         toast = Toast(text: "disconnected", undoable: false)

@@ -210,6 +210,7 @@ struct GmailSource: MailSource {
     /// a 404 (cursor expired). We only need *whether* there are changes, not the deltas —
     /// any change triggers a normal loadThreads, which is already a single batch request.
     func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?) {
+        // not via request(): request() throws on non-2xx, but a 404 here is expected (cursor expired) and must become a resync signal, not an error
         func attempt(_ token: String) async throws -> (Data, Int) {
             var req = URLRequest(url: URL(string: base + "history?startHistoryId=\(historyId)")!)
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
