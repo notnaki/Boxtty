@@ -109,11 +109,13 @@ struct RootView: View {
         .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
         .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
         .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }
+        .onChange(of: state.aiOpen) { if !state.aiOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
         .sheet(isPresented: $state.settingsOpen) { SettingsView() }
         .sheet(isPresented: $state.scheduledOpen) { ScheduledView() }
+        .sheet(isPresented: $state.aiOpen) { AIResultView() }
         .overlay(alignment: .bottom) { ToastView(state: state, config: config) }
         .overlay { if state.paletteOpen { CommandPaletteView() } }
     }

@@ -21,6 +21,11 @@ final class AppState: ObservableObject {
 
     @Published var scheduled: [ScheduledItem] = ScheduledItem.load()
     @Published var scheduledOpen = false
+    @Published var aiOpen = false
+    @Published var aiLoading = false
+    @Published var aiResult: String?
+    @Published var aiKind: AIKind = .summarize
+    @Published var aiThreadId: Int?
     private var scheduleTimer: Timer?
     @Published var composeOpen = false
     @Published var paletteOpen = false
@@ -63,6 +68,25 @@ final class AppState: ObservableObject {
         toast = Toast(text: "scheduled for \(shortTime(sendAt))", undoable: false)
     }
     func cancelScheduled(_ id: UUID) { scheduled.removeAll { $0.id == id }; ScheduledItem.save(scheduled) }
+    func runAI(_ kind: AIKind, _ thread: MailThread) {
+        guard let key = configRef?.aiKey, !key.isEmpty else { toast = Toast(text: "add an Anthropic API key in settings", undoable: false); return }
+        let msgs = bodies[thread.id] ?? []
+        let convo = msgs.map { "From: \($0.from) <\($0.fromEmail)>\n\($0.bodyText)" }.joined(separator: "\n\n---\n\n")
+        let content = "Subject: \(thread.subject)\n\n" + (convo.isEmpty ? thread.snippet : convo)
+        aiKind = kind; aiThreadId = thread.id; aiResult = nil; aiLoading = true; aiOpen = true
+        let model = configRef?.aiModel ?? AIService.defaultModel
+        Task {
+            defer { aiLoading = false }
+            do { aiResult = try await AIService.complete(kind: kind, content: content, key: key, model: model) }
+            catch { aiResult = "error: \(error.localizedDescription)" }
+        }
+    }
+    func useAIReply() {
+        guard let r = aiResult, let tid = aiThreadId, let t = threads.first(where: { $0.id == tid }) else { return }
+        aiOpen = false
+        reply(t)
+        composeSeed.body = "\n\n" + r + composeSeed.body   // prepend the drafted reply above the quote
+    }
     private func startScheduler() {
         scheduleTimer?.invalidate()
         scheduleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in

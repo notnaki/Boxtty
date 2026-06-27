@@ -45,6 +45,15 @@ struct ThreadDetailView: View {
                 if let id = threadId { state.closePaneByThread(id) } else { state.back() }
             }
             Spacer()
+            Menu {
+                ForEach(AIKind.allCases) { k in
+                    Button { state.runAI(k, thread) } label: { Label(k.title, systemImage: k.icon) }
+                }
+            } label: {
+                Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(Theme.muted)
+                    .frame(width: 30, height: 30).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("AI assist")
             iconButton(thread.starred ? "star.fill" : "star", help: "Star (s)", active: thread.starred) { state.toggleStar(thread.id) }
             iconButton(thread.unread ? "envelope.badge" : "envelope.open", help: "Toggle read (u)") { state.toggleRead(thread.id) }
             if thread.snoozedUntil != nil {

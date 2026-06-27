@@ -85,6 +85,23 @@ struct SettingsView: View {
                         }
                     }
 
+                    section("ai assist") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("anthropic api key").font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                            SecureField("sk-ant-…", text: $config.aiKey)
+                                .textFieldStyle(.plain).font(Theme.mono(11)).padding(8)
+                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.lineSoft, lineWidth: 1))
+                        }
+                        row("model") {
+                            Picker("", selection: $config.aiModel) {
+                                Text("haiku 4.5 (fast)").tag("claude-haiku-4-5-20251001")
+                                Text("sonnet 4.6").tag("claude-sonnet-4-6")
+                                Text("opus 4.8").tag("claude-opus-4-8")
+                            }.labelsHidden().frame(width: 200)
+                        }
+                    }
+
                     Divider().overlay(Theme.lineSoft)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("config file").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)

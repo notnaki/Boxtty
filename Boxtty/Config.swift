@@ -33,9 +33,13 @@ final class Config: ObservableObject {
     // sync
     @Published var syncIdle: Bool = true
     @Published var pollSeconds: Int = 20
+    // ai
+    @Published var aiKey: String = ""              // Anthropic API key (stored in ai-key.txt)
+    @Published var aiModel: String = "claude-haiku-4-5-20251001"
 
     var rowPad: CGFloat { compact ? 7 : 11 }
     static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
+    static var aiKeyPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("ai-key.txt") }
 
     private var fileWatch: DispatchSourceFileSystemObject?
     private var dirWatch: DispatchSourceFileSystemObject?
@@ -76,10 +80,14 @@ final class Config: ObservableObject {
         [sync]
         idle = \(syncIdle)
         poll_seconds = \(pollSeconds)
+
+        [ai]
+        model = "\(aiModel)"
         """
         try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
         try? signature.write(to: Config.signaturePath, atomically: true, encoding: .utf8)
+        try? aiKey.write(to: Config.aiKeyPath, atomically: true, encoding: .utf8)
     }
 
     static func hex(_ c: Color) -> String {
@@ -108,6 +116,8 @@ final class Config: ObservableObject {
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
+        aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
+        if let m = kv["ai.model"], !m.isEmpty { aiModel = m }
     }
 
     private func startWatching() {
