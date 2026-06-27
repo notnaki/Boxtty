@@ -85,6 +85,23 @@ struct SettingsView: View {
                         }
                     }
 
+                    section("keyboard") {
+                        ForEach(Config.keyActions, id: \.0) { action, title in
+                            HStack(spacing: 14) {
+                                Text(title).font(Theme.mono(12)).foregroundStyle(Theme.muted).frame(width: 130, alignment: .leading)
+                                TextField("", text: Binding(
+                                    get: { config.keymap[action] ?? "" },
+                                    set: { config.keymap[action] = String($0.suffix(1)) }
+                                ))
+                                .textFieldStyle(.plain).font(Theme.mono(12, .semibold)).multilineTextAlignment(.center)
+                                .frame(width: 36).padding(.vertical, 3)
+                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.lineSoft, lineWidth: 1))
+                                Spacer()
+                            }
+                        }
+                    }
+
                     section("ai assist") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("anthropic api key").font(Theme.mono(12)).foregroundStyle(Theme.muted)

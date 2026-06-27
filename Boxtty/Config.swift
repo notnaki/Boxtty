@@ -36,6 +36,19 @@ final class Config: ObservableObject {
     // ai
     @Published var aiKey: String = ""              // Anthropic API key (stored in ai-key.txt)
     @Published var aiModel: String = "claude-haiku-4-5-20251001"
+    // keyboard: single-key action bindings (vim-style)
+    static let keyActions: [(String, String)] = [
+        ("next", "next message"), ("prev", "previous message"), ("open", "open"), ("back", "back to list"),
+        ("select", "select"), ("archive", "archive"), ("star", "star"), ("read", "toggle read"),
+        ("snooze", "snooze"), ("compose", "compose"), ("reply", "reply"), ("replyAll", "reply all"),
+        ("forward", "forward"), ("spam", "mark spam"),
+    ]
+    static let defaultKeymap: [String: String] = [
+        "next": "j", "prev": "k", "open": "l", "back": "h", "select": "x", "archive": "e", "star": "s",
+        "read": "u", "snooze": "z", "compose": "c", "reply": "r", "replyAll": "a", "forward": "f", "spam": "!",
+    ]
+    @Published var keymap: [String: String] = Config.defaultKeymap
+    func actionForKey(_ key: String) -> String? { keymap.first { $0.value == key }?.key }
 
     var rowPad: CGFloat { compact ? 7 : 11 }
     static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
@@ -83,6 +96,9 @@ final class Config: ObservableObject {
 
         [ai]
         model = "\(aiModel)"
+
+        [keys]
+        \(Config.keyActions.map { "\($0.0) = \"\(keymap[$0.0] ?? "")\"" }.joined(separator: "\n        "))
         """
         try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
@@ -118,6 +134,7 @@ final class Config: ObservableObject {
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
         aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
         if let m = kv["ai.model"], !m.isEmpty { aiModel = m }
+        for (action, _) in Config.keyActions { if let k = kv["keys.\(action)"], !k.isEmpty { keymap[action] = k } }
     }
 
     private func startWatching() {

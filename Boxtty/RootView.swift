@@ -23,24 +23,29 @@ struct RootView: View {
             return .handled
         default: break
         }
-        switch p.characters {
-        case "j": state.move(by: 1)
-        case "k": state.move(by: -1)
-        case "l": state.openCursor()
-        case "h": state.back()
-        case "x": if let id = state.cursorId ?? state.actionTargetId { state.toggleSelect(id) }
-        case "e": if state.hasSelection { state.archiveSelected() } else if let id = state.actionTargetId { state.archive(id) }
-        case "s": if state.hasSelection { state.starSelected() } else if let id = state.actionTargetId { state.toggleStar(id) }
-        case "u": if state.hasSelection { state.readSelected() } else if let id = state.actionTargetId { state.toggleRead(id) }
-        case "z": if state.hasSelection { state.snoozeSelected() } else if let id = state.actionTargetId { state.snooze(id) }
-        case "c": state.compose()
-        case "r": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) }
-        case "f": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) }
-        case "a": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) }
-        case "!": if let id = state.actionTargetId { state.markSpam(id) }
-        default: return .ignored
+        if let action = config.actionForKey(p.characters) { performKeyAction(action); return .handled }
+        return .ignored
+    }
+
+    private func performKeyAction(_ a: String) {
+        func target(_ run: (MailThread) -> Void) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { run(t) } }
+        switch a {
+        case "next": state.move(by: 1)
+        case "prev": state.move(by: -1)
+        case "open": state.openCursor()
+        case "back": state.back()
+        case "select": if let id = state.cursorId ?? state.actionTargetId { state.toggleSelect(id) }
+        case "archive": if state.hasSelection { state.archiveSelected() } else if let id = state.actionTargetId { state.archive(id) }
+        case "star": if state.hasSelection { state.starSelected() } else if let id = state.actionTargetId { state.toggleStar(id) }
+        case "read": if state.hasSelection { state.readSelected() } else if let id = state.actionTargetId { state.toggleRead(id) }
+        case "snooze": if state.hasSelection { state.snoozeSelected() } else if let id = state.actionTargetId { state.snooze(id) }
+        case "compose": state.compose()
+        case "reply": target { state.reply($0) }
+        case "replyAll": target { state.replyAll($0) }
+        case "forward": target { state.forward($0) }
+        case "spam": if let id = state.actionTargetId { state.markSpam(id) }
+        default: break
         }
-        return .handled
     }
 
     var body: some View {
