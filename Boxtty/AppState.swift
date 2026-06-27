@@ -110,8 +110,9 @@ final class AppState: ObservableObject {
                 let data = try await source.attachmentData(messageId: mid, attachmentId: att.attachmentId)
                 let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-                let safe = (att.name as NSString).lastPathComponent   // strip any path components ⇒ no traversal out of ~/Downloads
-                let url = dir.appendingPathComponent(safe.isEmpty ? "attachment" : safe)
+                let base = (att.name as NSString).lastPathComponent   // strip any path components ⇒ no traversal out of ~/Downloads
+                let safe = (base.isEmpty || base == "/") ? "attachment" : base
+                let url = dir.appendingPathComponent(safe)
                 try data.write(to: url)
                 toast = Toast(text: "saved \(att.name)", undoable: false)
                 NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -491,8 +492,8 @@ final class AppState: ObservableObject {
         Task {
             do {
                 try await source.saveDraft(msg)
-                if connected { toast = Toast(text: "draft saved", undoable: false); reload() }
-                else { toast = Toast(text: "draft saved", undoable: false) }
+                toast = Toast(text: "draft saved", undoable: false)
+                if connected { reload() }
             } catch { toast = Toast(text: "draft failed: \(error)", undoable: false) }
         }
     }
