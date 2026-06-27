@@ -147,7 +147,7 @@ struct GmailSource: MailSource {
         func hasLabel(_ l: String) -> Bool { msgs.contains { $0.labelIds?.contains(l) ?? false } }
         let subject = header("subject")
         let allLabels = msgs.flatMap { $0.labelIds ?? [] }
-        let isTrash = hasLabel("TRASH")
+        let isTrash = allLabels.contains("TRASH")
         let isDraft = hasLabel("DRAFT")
         let isSent = hasLabel("SENT") && !hasLabel("INBOX") && !isDraft   // INBOX wins so replied-to threads stay in inbox
         let isArchived = Self.folderFromLabels(allLabels) == "archive"
