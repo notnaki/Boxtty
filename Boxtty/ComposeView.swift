@@ -42,7 +42,12 @@ struct ComposeView: View {
                 .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
             Divider().overlay(Theme.lineSoft)
             HStack {
-                Button { state.send(to: to, subject: subject, body: messageBody); dismiss() } label: {
+                Button {
+                    state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
+                               inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
+                               threadGmailId: state.composeSeed.threadGmailId)
+                    dismiss()
+                } label: {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
@@ -55,7 +60,9 @@ struct ComposeView: View {
         .background(Theme.elevated)
         .onAppear {
             guard !loaded else { return }
-            to = state.composeSeed.to; subject = state.composeSeed.subject; messageBody = state.composeSeed.body; loaded = true
+            to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
+            subject = state.composeSeed.subject; messageBody = state.composeSeed.body
+            showCcBcc = !cc.isEmpty || !bcc.isEmpty; loaded = true
         }
     }
 

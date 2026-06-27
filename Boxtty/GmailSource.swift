@@ -3,19 +3,30 @@ import Foundation
 struct GmailSource: MailSource {
     let label = "gmail"
     private let base = "https://gmail.googleapis.com/gmail/v1/users/me/"
+    var accountEmail: String = ""   // used as the From: header when sending
 
+    /// One Gmail REST call. Retries once on 401 with a force-refreshed token —
+    /// a server-side-invalidated token would otherwise brick every request.
     private func request(_ path: String, method: String = "GET", json: [String: Any]? = nil) async throws -> Data {
-        let token = try await GmailAuth.accessToken()
-        var req = URLRequest(url: URL(string: base + path)!)
-        req.httpMethod = method
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        if let json {
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+        func attempt(_ token: String) async throws -> (Data, Int) {
+            var req = URLRequest(url: URL(string: base + path)!)
+            req.httpMethod = method
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let json {
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = try JSONSerialization.data(withJSONObject: json)
+            }
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            return (data, (resp as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-            throw AuthError.token("gmail \(h.statusCode): \(String(data: data, encoding: .utf8) ?? "")")
+        var token = try await GmailAuth.accessToken()
+        var (data, status) = try await attempt(token)
+        if status == 401 {
+            token = try await GmailAuth.accessToken(forceRefresh: true)
+            (data, status) = try await attempt(token)
+        }
+        guard (200..<300).contains(status) else {
+            throw AuthError.token("gmail \(status): \(String(data: data, encoding: .utf8) ?? "")")
         }
         return data
     }
@@ -48,7 +59,8 @@ struct GmailSource: MailSource {
     }
 
     private func summary(_ gid: String) async throws -> MailThread {
-        let data = try await request("threads/\(gid)?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=To")
+        let h = "metadataHeaders"
+        let data = try await request("threads/\(gid)?format=metadata&\(h)=From&\(h)=Subject&\(h)=Date&\(h)=To&\(h)=Reply-To&\(h)=Message-ID&\(h)=References")
         let gt = try JSONDecoder().decode(GThread.self, from: data)
         let msgs = gt.messages
         let last = msgs.last
@@ -58,7 +70,9 @@ struct GmailSource: MailSource {
         let subject = header("subject")
         let isDraft = hasLabel("DRAFT")
         let isSent = hasLabel("SENT") && !hasLabel("INBOX") && !isDraft
-        let display = (isSent || isDraft) ? Self.displayName(header("to")) : Self.displayName(header("from"))
+        let replyTarget = header("reply-to").isEmpty ? header("from") : header("reply-to")
+        let partyField = (isSent || isDraft) ? header("to") : replyTarget
+        let display = Self.displayName(partyField)
         return MailThread(
             id: Self.stableId(gid), accountId: 1,
             sender: display.isEmpty ? "(no recipient)" : display,
@@ -66,7 +80,10 @@ struct GmailSource: MailSource {
             snippet: (last?.snippet ?? "").decodingHTMLEntities,
             date: Self.date(last?.internalDate),
             unread: hasLabel("UNREAD"), starred: hasLabel("STARRED"),
-            messageCount: msgs.count, outbound: isSent, draft: isDraft, gmailId: gid)
+            messageCount: msgs.count, outbound: isSent, draft: isDraft, gmailId: gid,
+            fromEmail: Self.email(partyField),
+            lastMessageId: header("message-id").nilIfEmpty,
+            references: header("references").nilIfEmpty)
     }
 
     func messages(for thread: MailThread) async throws -> [Message] {
@@ -77,12 +94,17 @@ struct GmailSource: MailSource {
             let headers = m.payload?.headers ?? []
             func header(_ n: String) -> String { headers.first { $0.name.lowercased() == n }?.value ?? "" }
             let from = header("from")
+            let ccList = Self.addresses(header("cc"))
             return Message(id: thread.id &* 100 &+ i, threadId: thread.id,   // &ops: gmail ids are huge, avoid overflow
                 from: Self.displayName(from), fromEmail: Self.email(from),
-                to: [Self.displayName(header("to"))].filter { !$0.isEmpty },
+                to: Self.addresses(header("to")).map(Self.displayName),
                 date: Self.date(m.internalDate),
                 bodyText: Self.plainText(m.payload) ?? (m.snippet ?? "").decodingHTMLEntities,
-                html: Self.htmlPart(m.payload))
+                html: Self.htmlPart(m.payload),
+                cc: ccList.map(Self.displayName),
+                rfcMessageId: header("message-id").nilIfEmpty,
+                references: header("references").nilIfEmpty,
+                replyTo: Self.email(header("reply-to")).nilIfEmpty)
         }
     }
 
@@ -94,25 +116,53 @@ struct GmailSource: MailSource {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }
 
-    func send(to: String, subject: String, body: String) async throws {
-        let raw = [
-            "MIME-Version: 1.0",
-            "To: \(to)",
-            "Subject: \(subject)",
-            "Content-Type: text/plain; charset=UTF-8",
-            "Content-Transfer-Encoding: 8bit",
-            "",
-            body,
-        ].joined(separator: "\r\n")
-        let encoded = Data(raw.utf8).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        _ = try await request("messages/send", method: "POST", json: ["raw": encoded])
+    func send(_ msg: Outgoing) async throws {
+        let raw = Self.buildRFC822(msg, from: msg.from.isEmpty ? accountEmail : msg.from)
+        let encoded = Data(raw.utf8).base64URLString
+        var body: [String: Any] = ["raw": encoded]
+        if let tid = msg.threadId { body["threadId"] = tid }   // keep the reply in its conversation
+        _ = try await request("messages/send", method: "POST", json: body)
+    }
+
+    /// Hand-built RFC-5322 message (ports Caelis `compose.rs::build_send_bytes`).
+    static func buildRFC822(_ m: Outgoing, from: String) -> String {
+        func clean(_ s: String) -> String { s.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ") }
+        var lines: [String] = []
+        if !from.isEmpty { lines.append("From: \(clean(from))") }
+        lines.append("To: \(clean(m.to))")
+        let cc = clean(m.cc).trimmingCharacters(in: .whitespaces)
+        if !cc.isEmpty { lines.append("Cc: \(cc)") }
+        let bcc = clean(m.bcc).trimmingCharacters(in: .whitespaces)
+        if !bcc.isEmpty { lines.append("Bcc: \(bcc)") }   // Gmail strips Bcc from the stored copy
+        lines.append("Subject: \(encodeHeader(clean(m.subject)))")
+        if let irt = m.inReplyTo?.nilIfEmpty {
+            lines.append("In-Reply-To: \(clean(irt))")
+            lines.append("References: \(clean(m.references?.nilIfEmpty ?? irt))")
+        } else if let refs = m.references?.nilIfEmpty {
+            lines.append("References: \(clean(refs))")
+        }
+        lines.append("MIME-Version: 1.0")
+        lines.append("Content-Type: text/plain; charset=UTF-8")
+        lines.append("Content-Transfer-Encoding: 8bit")
+        lines.append("")
+        lines.append(m.body)
+        return lines.joined(separator: "\r\n")
+    }
+
+    /// RFC 2047 encoded-word for headers with non-ASCII (e.g. an emoji subject).
+    static func encodeHeader(_ s: String) -> String {
+        if s.allSatisfy({ $0.isASCII }) { return s }
+        return "=?UTF-8?B?\(Data(s.utf8).base64EncodedString())?="
     }
 
     static func stableId(_ gid: String) -> Int { Int(gid.suffix(15), radix: 16) ?? abs(gid.hashValue) }
     static func date(_ internalDate: String?) -> Date {
         guard let ms = internalDate.flatMap(Double.init) else { return Date() }
         return Date(timeIntervalSince1970: ms / 1000)
+    }
+    /// Split a header address list on commas (outside angle brackets is good enough here).
+    static func addresses(_ field: String) -> [String] {
+        field.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
     static func displayName(_ from: String) -> String {
         if let lt = from.firstIndex(of: "<") {
@@ -154,5 +204,12 @@ private extension String {
         replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&nbsp;", with: " ")
+    }
+}
+
+extension Data {
+    var base64URLString: String {
+        base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 }

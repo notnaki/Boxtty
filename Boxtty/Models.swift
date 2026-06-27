@@ -28,6 +28,10 @@ struct MailThread: Identifiable, Hashable, Codable {
     var draft: Bool = false
     var snoozedUntil: Date? = nil
     var gmailId: String? = nil
+    // reply targeting — captured from the latest message's headers (optional ⇒ old threads.json still decodes)
+    var fromEmail: String? = nil      // who a reply should go to (Reply-To ?? From of the last message)
+    var lastMessageId: String? = nil  // RFC Message-ID of the last message ⇒ In-Reply-To
+    var references: String? = nil     // References chain ⇒ keeps the reply in the conversation
 }
 
 enum Folder: String, CaseIterable, Hashable {
@@ -65,12 +69,18 @@ struct Message: Identifiable, Hashable {
     var date: Date
     var bodyText: String
     var html: String? = nil   // rendered in a WebView when present
+    var cc: [String] = []
+    var rfcMessageId: String? = nil   // this message's RFC Message-ID
+    var references: String? = nil     // this message's References chain
+    var replyTo: String? = nil        // Reply-To address if the sender set one
 }
 
 enum MailboxScope: Hashable {
     case allInboxes
     case account(Int)
 }
+
+extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
 
 func shortTime(_ date: Date) -> String {
     let cal = Calendar.current

@@ -103,6 +103,24 @@ enum SelfCheck {
         s.send(to: "a@b.com", subject: "hi", body: "yo")
         check(s.visibleThreads.count == sentBefore + 1, "send adds a thread to Sent")
 
+        // ── Gmail RFC-822 send builder (threading + encoding parity with Caelis) ──
+        let reply = Outgoing(to: "her@x.com", cc: "c@x.com", bcc: "b@x.com", subject: "re: hi",
+                             body: "hello", from: "me@x.com",
+                             inReplyTo: "<parent@mail>", references: "<root@mail>", threadId: "T1")
+        let raw = GmailSource.buildRFC822(reply, from: "me@x.com")
+        check(raw.contains("From: me@x.com"), "send: From header present")
+        check(raw.contains("To: her@x.com"), "send: To header present")
+        check(raw.contains("Cc: c@x.com") && raw.contains("Bcc: b@x.com"), "send: Cc/Bcc carried")
+        check(raw.contains("In-Reply-To: <parent@mail>"), "send: In-Reply-To set for a reply")
+        check(raw.contains("References: <root@mail>"), "send: References chain set")
+        check(raw.contains("\r\n\r\nhello"), "send: blank line then body (RFC-822 framing)")
+        let bare = Outgoing(to: "x@y.com", subject: "plain", body: "b")
+        check(!GmailSource.buildRFC822(bare, from: "").contains("In-Reply-To"), "send: no threading headers on a fresh compose")
+        check(GmailSource.encodeHeader("café 🚀").hasPrefix("=?UTF-8?B?"), "send: non-ASCII subject RFC-2047 encoded")
+        check(GmailSource.encodeHeader("plain ascii") == "plain ascii", "send: ASCII subject left as-is")
+        let b64 = Data("a+b/c==".utf8).base64URLString
+        check(!b64.contains("+") && !b64.contains("/") && !b64.contains("="), "send: base64url alphabet (no +/=)")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

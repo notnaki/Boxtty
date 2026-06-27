@@ -1,5 +1,20 @@
 import Foundation
 
+/// A message to send. Carries everything a real client needs: real recipients,
+/// CC/BCC, the sender identity, and the threading headers that keep a reply in
+/// its conversation (ported from Caelis `compose.rs`).
+struct Outgoing {
+    var to: String
+    var cc: String = ""
+    var bcc: String = ""
+    var subject: String
+    var body: String
+    var from: String = ""             // account email; filled in by the source if blank
+    var inReplyTo: String? = nil      // parent RFC Message-ID
+    var references: String? = nil     // full References chain
+    var threadId: String? = nil       // Gmail threadId ⇒ server keeps the reply in-thread
+}
+
 protocol MailSource: Sendable {
     var label: String { get }
     func loadThreads() async throws -> [MailThread]
@@ -8,7 +23,7 @@ protocol MailSource: Sendable {
     func setStarred(_ gmailId: String, _ starred: Bool) async throws
     func archive(_ gmailId: String) async throws
     func trash(_ gmailId: String) async throws
-    func send(to: String, subject: String, body: String) async throws
+    func send(_ msg: Outgoing) async throws
 }
 
 struct MockMailSource: MailSource {
@@ -19,5 +34,5 @@ struct MockMailSource: MailSource {
     func setStarred(_ gmailId: String, _ starred: Bool) async {}
     func archive(_ gmailId: String) async {}
     func trash(_ gmailId: String) async {}
-    func send(to: String, subject: String, body: String) async {}
+    func send(_ msg: Outgoing) async {}
 }

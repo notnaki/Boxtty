@@ -148,7 +148,8 @@ final class AppState: ObservableObject {
         case "count": return ["ok": true, "count": visibleThreads.count, "folder": folder.rawValue]
         case "send":
             guard let to = args["to"] else { return err("need to") }
-            send(to: to, subject: args["subject"] ?? "", body: args["body"] ?? ""); return ["ok": true]
+            send(to: to, subject: args["subject"] ?? "", body: args["body"] ?? "",
+                 cc: args["cc"] ?? "", bcc: args["bcc"] ?? ""); return ["ok": true]
         case "compose":
             composeSeed = ComposeSeed(to: args["to"] ?? "", subject: args["subject"] ?? "", body: args["body"] ?? "")
             composeOpen = true; return ["ok": true]
@@ -180,7 +181,7 @@ final class AppState: ObservableObject {
     private func activateGmail() async {
         let email = (try? await GmailAuth.userEmail()) ?? "gmail"
         accounts = [Account(id: 1, email: email, provider: .gmail)]
-        useSource(GmailSource()); startPolling()
+        useSource(GmailSource(accountEmail: email)); startPolling()
         toast = Toast(text: "connected \(email)", undoable: false)
     }
     func disconnect() {
@@ -354,11 +355,19 @@ final class AppState: ObservableObject {
     func dismissToast() { toast = nil }
 
     // ── compose seam ──────────────────────────────────────────────────────
-    struct ComposeSeed: Equatable { var to = ""; var subject = ""; var body = "" }
+    struct ComposeSeed: Equatable {
+        var to = ""; var cc = ""; var bcc = ""; var subject = ""; var body = ""
+        var inReplyTo: String? = nil; var references: String? = nil; var threadGmailId: String? = nil
+    }
     @Published var composeSeed = ComposeSeed()
     func compose() { composeSeed = ComposeSeed(); composeOpen = true }
     func reply(_ t: MailThread) {
-        composeSeed = ComposeSeed(to: t.sender, subject: prefixed(t.subject, "re:"), body: "\n\n" + quote(t))
+        let latest = bodies[t.id]?.last
+        let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
+        let parentId = latest?.rfcMessageId ?? t.lastMessageId
+        let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
+        composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: "\n\n" + quote(t),
+                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)
         composeOpen = true
     }
     func forward(_ t: MailThread) {
@@ -372,21 +381,31 @@ final class AppState: ObservableObject {
         let quoted = body.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
         return header + "\n" + quoted
     }
-    func send(to: String, subject: String, body: String) {
-        let id = (threads.map(\.id).max() ?? 100) + 1
+    func send(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
+              inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
-        let t = MailThread(id: id, accountId: scopeAccountId,
-            sender: recipient.isEmpty ? "(no recipient)" : recipient,
-            subject: subject.isEmpty ? "(no subject)" : subject,
-            snippet: body.isEmpty ? "—" : String(body.prefix(90)),
-            date: Date(), unread: false, starred: false, messageCount: 1, outbound: true)
-        threads.insert(t, at: 0)
-        let cap = (to, subject, body)
+        let msg = Outgoing(to: recipient, cc: cc, bcc: bcc, subject: subject, body: body,
+                           from: accounts.first?.email ?? "",
+                           inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
+        let isReply = threadGmailId != nil
         let isReal = isConnected
+        if !isReply {
+            // fresh compose: show an optimistic outbound thread immediately
+            let id = (threads.map(\.id).max() ?? 100) + 1
+            let t = MailThread(id: id, accountId: scopeAccountId,
+                sender: recipient.isEmpty ? "(no recipient)" : recipient,
+                subject: subject.isEmpty ? "(no subject)" : subject,
+                snippet: body.isEmpty ? "—" : String(body.prefix(90)),
+                date: Date(), unread: false, starred: false, messageCount: 1, outbound: true)
+            threads.insert(t, at: 0)
+        }
         Task {
             do {
-                try await source.send(to: cap.0, subject: cap.1, body: cap.2)
-                if isReal { toast = Toast(text: "sent to \(cap.0)", undoable: false) }
+                try await source.send(msg)
+                if isReal {
+                    toast = Toast(text: "sent to \(recipient)", undoable: false)
+                    if isReply { reload() }   // pull the appended reply back into its thread
+                }
             } catch {
                 toast = Toast(text: "send failed: \(error)", undoable: false)
             }

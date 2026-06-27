@@ -82,9 +82,9 @@ enum GmailAuth {
         return (try? JSONDecoder().decode(U.self, from: d))?.email ?? "gmail"
     }
 
-    static func accessToken() async throws -> String {
+    static func accessToken(forceRefresh: Bool = false) async throws -> String {
         guard var t = OAuthTokens.load() else { throw AuthError.token("not connected") }
-        if t.isExpired, let rt = t.refreshToken, let creds = GoogleCreds.load() {
+        if (t.isExpired || forceRefresh), let rt = t.refreshToken, let creds = GoogleCreds.load() {
             t = try await refresh(rt, creds); t.save()
         }
         return t.accessToken
