@@ -1,0 +1,114 @@
+import SwiftUI
+
+struct RootView: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    @FocusState private var keyFocus: Bool
+
+    private var windowRadius: CGFloat { config.radius }
+    private var reading: Bool { !state.panes.isEmpty }   // a mail is open
+
+    private func handleKey(_ p: KeyPress) -> KeyPress.Result {
+        if p.modifiers.contains(.command) { return .ignored }
+        switch p.key {
+        case .upArrow:   state.move(by: -1); return .handled
+        case .downArrow: state.move(by: 1);  return .handled
+        case .return:    state.openCursor(); return .handled
+        case .escape:
+            if state.hasSelection { state.clearSelection(); return .handled }
+            if reading { state.back(); return .handled }
+            return .ignored
+        case .deleteForward, .delete:
+            if state.hasSelection { state.trashSelected() } else if let id = state.actionTargetId { state.trash(id) }
+            return .handled
+        default: break
+        }
+        switch p.characters {
+        case "j": state.move(by: 1)
+        case "k": state.move(by: -1)
+        case "l": state.openCursor()
+        case "h": state.back()
+        case "x": if let id = state.cursorId ?? state.actionTargetId { state.toggleSelect(id) }
+        case "e": if state.hasSelection { state.archiveSelected() } else if let id = state.actionTargetId { state.archive(id) }
+        case "s": if state.hasSelection { state.starSelected() } else if let id = state.actionTargetId { state.toggleStar(id) }
+        case "u": if state.hasSelection { state.readSelected() } else if let id = state.actionTargetId { state.toggleRead(id) }
+        case "z": if state.hasSelection { state.snoozeSelected() } else if let id = state.actionTargetId { state.snooze(id) }
+        case "c": state.compose()
+        case "r": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) }
+        case "f": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) }
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Theme.backdrop.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                TitleBar(state: state, config: config)
+
+                HStack(spacing: 0) {
+                    if !state.sidebarCollapsed {
+                        SidebarView()
+                            .frame(width: state.sidebarWidth)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                        SidebarResizer(state: state)
+                            .frame(width: config.dividerWidth)
+                    }
+
+                    // Content: the list. Full width until a mail is open; then the
+                    // list shrinks to a resizable column with the reading pane(s).
+                    HStack(spacing: 0) {
+                        ThreadListView()
+                            .frame(maxWidth: reading ? config.listWidth : .infinity)
+
+                        if reading {
+                            PaneResizer(config: config)
+                                .frame(width: 8)
+                                .overlay(Rectangle().fill(Theme.line).frame(width: 1))
+
+                            HStack(spacing: 0) {
+                                ForEach(Array(state.panes.enumerated()), id: \.element) { i, tid in
+                                    ThreadDetailView(threadId: tid)
+                                        .frame(maxWidth: .infinity)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { state.focusPane(i) }
+                                        .cornerTicks(state.panes.count > 1 && i == state.focusedPane,
+                                                     color: config.accent.opacity(0.6), inset: 3)
+                                    if i < state.panes.count - 1 {
+                                        Rectangle().fill(Theme.line).frame(width: 1)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .cornerTicks(state.panes.count == 1, color: config.accent.opacity(0.55), inset: 4)
+                        }
+                    }
+                    .background(Theme.canvas)
+                    .clipShape(RoundedRectangle(cornerRadius: windowRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: windowRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+                    .padding(.bottom, 8)
+                    .padding(.trailing, 8)
+                }
+            }
+            .ignoresSafeArea()
+
+            WindowConfigurator(state: state, config: config).frame(width: 0, height: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($keyFocus)
+        .onKeyPress { handleKey($0) }
+        .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
+        .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
+        .onChange(of: state.composeOpen) { if !state.composeOpen { keyFocus = true } }
+        .preferredColorScheme(config.colorScheme)
+        .sheet(isPresented: $state.composeOpen) { ComposeView() }
+        .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
+        .sheet(isPresented: $state.settingsOpen) { SettingsView() }
+        .overlay(alignment: .bottom) { ToastView(state: state, config: config) }
+        .overlay { if state.paletteOpen { CommandPaletteView() } }
+    }
+}

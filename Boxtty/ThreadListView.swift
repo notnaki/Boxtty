@@ -1,0 +1,212 @@
+import SwiftUI
+
+struct ThreadListView: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    @State private var searchOpen = false
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        let threads = state.visibleThreads
+        VStack(spacing: 0) {
+            header(count: threads.count)
+            if state.hasSelection { BulkBar() }
+            Divider().overlay(Theme.line)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if threads.isEmpty {
+                        EmptyListState().frame(maxWidth: .infinity, minHeight: 360)
+                    } else {
+                        ForEach(Array(threads.enumerated()), id: \.element.id) { _, thread in
+                            ThreadRow(thread: thread)
+                            Divider().overlay(Theme.lineSoft).padding(.leading, 30)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            StatusBar(count: threads.count)
+        }
+    }
+
+    private var title: String {
+        switch state.scope {
+        case .allInboxes: return state.folder == .inbox ? "all inboxes" : state.folder.title
+        case .account(let id):
+            let acc = state.accounts.first(where: { $0.id == id })?.email ?? "account"
+            return state.folder == .inbox ? acc : "\(acc) · \(state.folder.title)"
+        }
+    }
+
+    private func header(count: Int) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
+                Text("\(count) CONVERSATIONS").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
+            }
+            Spacer()
+            searchControl
+        }
+        .padding(.leading, 16).padding(.trailing, 14).frame(height: 50)
+        .background(Theme.canvas)
+    }
+
+    private var searchControl: some View {
+        let open = searchOpen || !state.search.isEmpty
+        return HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(open ? Theme.muted : Theme.faint)
+            if open {
+                TextField("search", text: $state.search)
+                    .textFieldStyle(.plain).font(Theme.mono(12)).frame(width: 150)
+                    .focused($searchFocused)
+                    .onExitCommand { state.search = ""; searchOpen = false; searchFocused = false }
+                if !state.search.isEmpty {
+                    Button { state.search = ""; searchFocused = true } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.faint)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, open ? 9 : 7).frame(height: 26)
+        .background(open ? Theme.surface2 : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay { if open { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lineSoft, lineWidth: 1) } }
+        .contentShape(Rectangle())
+        .onTapGesture { if !open { searchOpen = true; searchFocused = true } }
+        .onChange(of: searchFocused) { if !searchFocused && state.search.isEmpty { searchOpen = false } }
+        .animation(.easeOut(duration: 0.16), value: open)
+        .help("search (⌘K for the full palette)")
+    }
+}
+
+private struct ThreadRow: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    let thread: MailThread
+    @State private var hovering = false
+    private var isCursor: Bool { state.cursorId == thread.id }
+    private var isSelected: Bool { state.selectedIds.contains(thread.id) }
+
+    var body: some View {
+        Button { state.open(thread.id) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                if case .allInboxes = state.scope {
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.accountTint(thread.accountId)).frame(width: 2).padding(.vertical, 3)
+                }
+                Rectangle().fill(isCursor ? config.accent : .clear).frame(width: 2).padding(.vertical, 2)
+                Group {
+                    if hovering || isSelected || state.hasSelection {
+                        Button { state.toggleSelect(thread.id) } label: {
+                            Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 12)).foregroundStyle(isSelected ? config.accent : Theme.faint)
+                        }.buttonStyle(.plain).padding(.top, 2)
+                    } else {
+                        Circle().fill(thread.unread ? config.accent : Color.clear).frame(width: 6, height: 6).padding(.top, 6)
+                    }
+                }
+                .frame(width: 14, alignment: .leading)
+                Avatar(name: thread.sender, size: 20).padding(.top, 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(thread.sender).font(Theme.mono(12.5, thread.unread ? .semibold : .regular))
+                            .foregroundStyle(thread.unread ? Theme.text : Theme.body).lineLimit(1)
+                        Spacer(minLength: 6)
+                        if thread.starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(config.accent) }
+                        Text(shortTime(thread.date)).font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                    }
+                    HStack(spacing: 6) {
+                        Text(thread.subject).font(Theme.mono(12.5))
+                            .foregroundStyle(thread.unread ? Theme.text : Theme.muted).lineLimit(1)
+                        if thread.messageCount > 1 {
+                            Text("\(thread.messageCount)").font(Theme.mono(9.5)).foregroundStyle(Theme.faint)
+                                .padding(.horizontal, 4).padding(.vertical, 0.5)
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.lineSoft, lineWidth: 1))
+                        }
+                    }
+                    Text(thread.snippet).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1)
+                }
+            }
+            .padding(.trailing, 14).padding(.vertical, config.rowPad)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? config.accent.opacity(0.16)
+                        : (isCursor ? config.accent.opacity(0.10)
+                        : (hovering ? Theme.surface2.opacity(0.5) : Color.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct BulkBar: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("\(state.selectedIds.count) selected").font(Theme.mono(11, .medium)).foregroundStyle(config.accent)
+            Spacer()
+            act("archivebox", "archive") { state.archiveSelected() }
+            act("trash", "trash") { state.trashSelected() }
+            act("moon.zzz", "snooze") { state.snoozeSelected() }
+            act("star", "star") { state.starSelected() }
+            act("envelope.open", "read") { state.readSelected() }
+            Button { state.clearSelection() } label: { Text("clear").font(Theme.mono(11)).foregroundStyle(Theme.muted) }
+                .buttonStyle(.plain).padding(.leading, 6)
+        }
+        .padding(.horizontal, 14).frame(height: 32).background(config.accent.opacity(0.08))
+    }
+    private func act(_ icon: String, _ help: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: icon).font(.system(size: 12)).foregroundStyle(Theme.body).frame(width: 26, height: 24).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(help)
+    }
+}
+
+private struct StatusBar: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    let count: Int
+    var body: some View {
+        let unread = state.visibleThreads.filter { $0.unread }.count
+        HStack(spacing: 0) {
+            HStack(spacing: 5) { Rectangle().fill(config.accent).frame(width: 2, height: 11); Text("normal").foregroundStyle(Theme.muted) }
+            sep
+            Text("\(count) threads").foregroundStyle(Theme.faint)
+            if unread > 0 { sep; Text("\(unread) unread").foregroundStyle(config.accent) }
+            Spacer()
+            Text(config.compact ? "compact" : "comfortable").foregroundStyle(Theme.faint)
+            sep
+            Text("boxtty 0.1.0").foregroundStyle(Theme.faint)
+        }
+        .font(Theme.label(10)).tracking(0.4).padding(.horizontal, 14).frame(height: 24)
+        .background(Theme.backdrop).overlay(Divider().overlay(Theme.line), alignment: .top)
+    }
+    private var sep: some View { Text("·").foregroundStyle(Theme.faint).padding(.horizontal, 7) }
+}
+
+private struct EmptyListState: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
+    private var copy: (String, String, Bool) {
+        if !state.search.isEmpty { return ("no matches", "nothing here matches your search.", false) }
+        switch state.folder {
+        case .inbox:   return ("a calmer inbox.", "connect an account to start reading and writing mail.", true)
+        case .starred: return ("no starred mail", "press s on a message to keep it here.", false)
+        case .snoozed: return ("nothing snoozed", "press z to snooze mail until later.", false)
+        case .sent:    return ("nothing sent yet", "messages you send land here.", false)
+        case .drafts:  return ("no drafts", "messages you start but don't send live here.", false)
+        case .trash:   return ("trash is empty", "archived and deleted mail can be recovered from here.", false)
+        }
+    }
+    var body: some View {
+        let (head, sub, showConnect) = copy
+        VStack(spacing: 12) {
+            Image(systemName: state.folder.icon).font(.system(size: 26, weight: .light)).foregroundStyle(Theme.faint).padding(.bottom, 2)
+            Text(head).font(Theme.mono(18, .semibold)).foregroundStyle(Theme.text)
+            Text(sub).font(Theme.mono(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 300)
+            if showConnect {
+                Button("connect an account") { state.connectOpen = true }.buttonStyle(.borderedProminent).tint(config.accent)
+            }
+        }
+        .padding(40)
+    }
+}

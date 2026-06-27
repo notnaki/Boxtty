@@ -1,0 +1,406 @@
+import SwiftUI
+import AppKit
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published var accounts: [Account] = Mock.accounts
+    @Published var threads: [MailThread] = Mock.threads { didSet { onThreadsChanged() } }
+
+    @Published var scope: MailboxScope = .allInboxes
+    @Published var folder: Folder = .inbox
+    @Published var panes: [Int] = []
+    @Published var focusedPane = 0
+    @Published var cursorId: Int?
+    @Published var search: String = ""
+
+    var selectedThreadId: Int? { panes.indices.contains(focusedPane) ? panes[focusedPane] : nil }
+
+    @Published var composeOpen = false
+    @Published var paletteOpen = false
+    @Published var connectOpen = false
+    @Published var settingsOpen = false
+    @Published var sidebarCollapsed = false
+    @Published var sidebarWidth: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: "sidebarWidth")
+        return v >= 180 && v <= 420 ? CGFloat(v) : 240
+    }()
+
+    @Published var toast: Toast?
+    private var undoSnapshot: [MailThread]?
+    struct Toast: Equatable { let text: String; let undoable: Bool }
+
+    // ── persistence ───────────────────────────────────────────────────────
+    private let persistenceEnabled: Bool
+    private var hydrated = false
+    static var stateURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/threads.json")
+    }
+    init(persisted: Bool = true) {
+        persistenceEnabled = persisted
+        if persisted, let saved = Self.loadThreads() { threads = saved }
+        hydrated = true
+        cursorId = visibleThreads.first?.id
+        updateDockBadge()
+    }
+    private func onThreadsChanged() {
+        guard hydrated else { return }
+        persist(); updateDockBadge()
+    }
+    private static func loadThreads() -> [MailThread]? {
+        guard let data = try? Data(contentsOf: stateURL) else { return nil }
+        return try? JSONDecoder().decode([MailThread].self, from: data)
+    }
+    private func persist() {
+        guard persistenceEnabled, hydrated else { return }
+        guard let data = try? JSONEncoder().encode(threads) else { return }
+        try? FileManager.default.createDirectory(at: Self.stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: Self.stateURL)
+    }
+    func refreshBadge() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.updateDockBadge() } }
+    private func updateDockBadge() {
+        guard persistenceEnabled else { return }
+        let n = threads.filter { Folder.inbox.contains($0) && $0.unread }.count
+        let tile = NSApp.dockTile
+        tile.badgeLabel = n > 0 ? String(n) : nil
+        tile.display()
+    }
+
+    // ── data source ───────────────────────────────────────────────────────
+    @Published var source: MailSource = MockMailSource()
+    @Published var loading = false
+    @Published var bodies: [Int: [Message]] = [:]
+
+    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); reload() }
+    func reload() {
+        loading = true
+        Task {
+            defer { loading = false }
+            guard let fresh = try? await source.loadThreads() else { return }
+            let snoozed = threads.reduce(into: [String: Date]()) { d, t in
+                if let g = t.gmailId, let s = t.snoozedUntil { d[g] = s }
+            }
+            var merged = fresh
+            for i in merged.indices {
+                if let g = merged[i].gmailId, let s = snoozed[g] { merged[i].snoozedUntil = s }
+            }
+            threads = merged
+        }
+    }
+    func loadBodies(_ thread: MailThread) {
+        if bodies[thread.id] != nil { return }
+        Task { if let msgs = try? await source.messages(for: thread) { bodies[thread.id] = msgs } }
+    }
+    private func remote(_ id: Int, _ op: @escaping (String) async throws -> Void) {
+        guard let gid = threads.first(where: { $0.id == id })?.gmailId else { return }
+        Task { try? await op(gid) }
+    }
+
+    private var pollTimer: Timer?
+    private func startPolling() {
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in if self?.isConnected == true { self?.reload() } }
+        }
+    }
+    private func stopPolling() { pollTimer?.invalidate(); pollTimer = nil }
+
+    // ── control socket ────────────────────────────────────────────────────
+    private let control = ControlServer()
+    private var controlStarted = false
+    weak var configRef: Config?
+
+    func startControl() {
+        guard !controlStarted, persistenceEnabled else { return }
+        controlStarted = true
+        control.handler = { [weak self] verb, args in await self?.handleControl(verb, args) ?? ["ok": false, "error": "gone"] }
+        control.start()
+    }
+
+    @discardableResult
+    func handleControl(_ verb: String, _ args: [String: String]) -> [String: Any] {
+        func id() -> Int? { args["id"].flatMap(Int.init) }
+        func err(_ m: String) -> [String: Any] { ["ok": false, "error": m] }
+        switch verb {
+        case "ping": return ["ok": true]
+        case "unread": return ["ok": true, "count": threads.filter { Folder.inbox.contains($0) && $0.unread }.count]
+        case "list":
+            let items: [[String: Any]] = visibleThreads.prefix(50).map {
+                ["id": $0.id, "from": $0.sender, "subject": $0.subject, "unread": $0.unread, "starred": $0.starred, "snippet": $0.snippet]
+            }
+            return ["ok": true, "folder": folder.rawValue, "threads": items]
+        case "folders": return ["ok": true, "folders": Folder.allCases.map(\.rawValue)]
+        case "select":
+            guard let f = args["folder"].flatMap(Folder.init(rawValue:)) else { return err("bad folder") }
+            go(f); return ["ok": true, "folder": f.rawValue]
+        case "open":     guard let i = id() else { return err("need id") }; open(i); return ["ok": true]
+        case "archive":  guard let i = id() else { return err("need id") }; archive(i); return ["ok": true]
+        case "trash":    guard let i = id() else { return err("need id") }; trash(i); return ["ok": true]
+        case "star":     guard let i = id() else { return err("need id") }; toggleStar(i); return ["ok": true]
+        case "read":     guard let i = id() else { return err("need id") }; toggleRead(i); return ["ok": true]
+        case "snooze":   guard let i = id() else { return err("need id") }; snooze(i); return ["ok": true]
+        case "unsnooze": guard let i = id() else { return err("need id") }; unsnooze(i); return ["ok": true]
+        case "reply":    guard let i = id(), let t = threads.first(where: { $0.id == i }) else { return err("need id") }; reply(t); return ["ok": true]
+        case "forward":  guard let i = id(), let t = threads.first(where: { $0.id == i }) else { return err("need id") }; forward(t); return ["ok": true]
+        case "search":   search = args["q"] ?? ""; return ["ok": true, "count": visibleThreads.count]
+        case "selected":
+            guard let t = selectedThread else { return ["ok": true] }
+            return ["ok": true, "thread": ["id": t.id, "from": t.sender, "subject": t.subject, "unread": t.unread, "starred": t.starred]]
+        case "count": return ["ok": true, "count": visibleThreads.count, "folder": folder.rawValue]
+        case "send":
+            guard let to = args["to"] else { return err("need to") }
+            send(to: to, subject: args["subject"] ?? "", body: args["body"] ?? ""); return ["ok": true]
+        case "compose":
+            composeSeed = ComposeSeed(to: args["to"] ?? "", subject: args["subject"] ?? "", body: args["body"] ?? "")
+            composeOpen = true; return ["ok": true]
+        case "reload": reload(); return ["ok": true]
+        case "split": if let i = id() { split(i) } else { split() }; return ["ok": true, "panes": panes, "focused": focusedPane]
+        case "panes": return ["ok": true, "panes": panes, "focused": focusedPane]
+        case "focus-pane": if let n = (args["n"] ?? args["id"]).flatMap(Int.init) { focusPane(n) }; return ["ok": true, "focused": focusedPane]
+        case "close-pane": closePane(); return ["ok": true, "panes": panes]
+        case "notify": toast = Toast(text: args["msg"] ?? args["message"] ?? "", undoable: false); return ["ok": true]
+        case "theme":
+            if let a = args["accent"], let c = Config.color(a) { configRef?.accent = c }
+            if let m = args["mode"], let mode = Config.Mode(rawValue: m) { configRef?.mode = mode }
+            configRef?.save(); return ["ok": true]
+        default: return err("unknown verb: \(verb)")
+        }
+    }
+
+    // ── Gmail ─────────────────────────────────────────────────────────────
+    @Published var connecting = false
+    func autoConnect() { if GmailAuth.isConnected { Task { await activateGmail() } } }
+    func connectGmail() {
+        connecting = true
+        Task {
+            defer { connecting = false }
+            do { _ = try await GmailAuth.connect(); await activateGmail(); connectOpen = false }
+            catch { toast = Toast(text: "connect failed: \(error)", undoable: false) }
+        }
+    }
+    private func activateGmail() async {
+        let email = (try? await GmailAuth.userEmail()) ?? "gmail"
+        accounts = [Account(id: 1, email: email, provider: .gmail)]
+        useSource(GmailSource()); startPolling()
+        toast = Toast(text: "connected \(email)", undoable: false)
+    }
+    func disconnect() {
+        stopPolling(); OAuthTokens.clear()
+        accounts = Mock.accounts; bodies.removeAll()
+        source = MockMailSource(); threads = Mock.threads
+        toast = Toast(text: "disconnected", undoable: false)
+    }
+    var isConnected: Bool { source.label == "gmail" }
+
+    // ── derived ───────────────────────────────────────────────────────────
+    var visibleThreads: [MailThread] {
+        var list = threads.filter { folder.contains($0) }
+        if case .account(let id) = scope { list = list.filter { $0.accountId == id } }
+        let q = Self.parseSearch(search)
+        if !q.isEmpty { list = list.filter { q.matches($0) } }
+        return list.sorted { $0.date > $1.date }
+    }
+
+    struct Query {
+        var text = ""; var from: String?; var unread: Bool?; var starred: Bool?
+        var isEmpty: Bool { text.isEmpty && from == nil && unread == nil && starred == nil }
+        func matches(_ t: MailThread) -> Bool {
+            if let f = from, !t.sender.lowercased().contains(f) { return false }
+            if let u = unread, t.unread != u { return false }
+            if let s = starred, t.starred != s { return false }
+            if !text.isEmpty {
+                let hay = "\(t.sender) \(t.subject) \(t.snippet)".lowercased()
+                if !text.split(separator: " ").allSatisfy({ hay.contains($0) }) { return false }
+            }
+            return true
+        }
+    }
+    static func parseSearch(_ raw: String) -> Query {
+        var q = Query(); var words: [String] = []
+        for tok in raw.lowercased().split(separator: " ") {
+            if tok.hasPrefix("from:") { q.from = String(tok.dropFirst(5)) }
+            else if tok == "is:unread" { q.unread = true }
+            else if tok == "is:read" { q.unread = false }
+            else if tok == "is:starred" { q.starred = true }
+            else { words.append(String(tok)) }
+        }
+        q.text = words.joined(separator: " ")
+        return q
+    }
+
+    var selectedThread: MailThread? { threads.first { $0.id == selectedThreadId } }
+    var unreadCount: Int { visibleThreads.filter { $0.unread }.count }
+    private func index(_ id: Int) -> Int? { threads.firstIndex { $0.id == id } }
+
+    // ── navigation ────────────────────────────────────────────────────────
+    func go(_ f: Folder) { folder = f; back(); cursorId = visibleThreads.first?.id }
+    func go(scope s: MailboxScope) { scope = s; back(); cursorId = visibleThreads.first?.id }
+
+    private func markReadAndLoad(_ id: Int) {
+        guard let i = index(id) else { return }
+        if threads[i].unread { threads[i].unread = false; remote(id) { try await self.source.setRead($0, true) } }
+        loadBodies(threads[i])
+    }
+    func open(_ id: Int) {
+        cursorId = id
+        if panes.isEmpty { panes = [id]; focusedPane = 0 }
+        else if let existing = panes.firstIndex(of: id) { focusedPane = existing }
+        else { panes[min(focusedPane, panes.count - 1)] = id }
+        markReadAndLoad(id)
+    }
+    func openCursor() { if let c = cursorId { open(c) } else if let f = visibleThreads.first?.id { open(f) } }
+    func back() { panes = []; focusedPane = 0 }
+
+    let maxPanes = 3
+    func split(_ id: Int? = nil) {
+        guard let tid = id ?? cursorId ?? selectedThreadId else { return }
+        if panes.isEmpty { open(tid); return }
+        guard panes.count < maxPanes, !panes.contains(tid) else {
+            if let i = panes.firstIndex(of: tid) { focusedPane = i }; return
+        }
+        panes.append(tid); focusedPane = panes.count - 1
+        markReadAndLoad(tid)
+    }
+    func closePane(_ index: Int? = nil) {
+        let i = index ?? focusedPane
+        guard panes.indices.contains(i) else { return }
+        panes.remove(at: i); focusedPane = min(focusedPane, max(0, panes.count - 1))
+    }
+    func focusPane(_ n: Int) { if panes.indices.contains(n) { focusedPane = n } }
+    func focusNextPane() { if !panes.isEmpty { focusedPane = (focusedPane + 1) % panes.count } }
+    func closePaneByThread(_ id: Int) { if let i = panes.firstIndex(of: id) { closePane(i) } }
+
+    func move(by delta: Int) {
+        let list = visibleThreads
+        guard !list.isEmpty else { return }
+        if selectedThreadId == nil { open(cursorId ?? list[0].id); return }
+        let cur = list.firstIndex { $0.id == selectedThreadId } ?? 0
+        let next = max(0, min(list.count - 1, cur + delta))
+        open(list[next].id)
+    }
+    var actionTargetId: Int? { selectedThreadId ?? cursorId }
+
+    // ── actions ───────────────────────────────────────────────────────────
+    private func snapshot() { undoSnapshot = threads }
+    func toggleStar(_ id: Int) {
+        guard let i = index(id) else { return }
+        threads[i].starred.toggle(); let now = threads[i].starred
+        remote(id) { try await self.source.setStarred($0, now) }
+    }
+    func toggleRead(_ id: Int) {
+        guard let i = index(id) else { return }
+        threads[i].unread.toggle(); let read = !threads[i].unread
+        remote(id) { try await self.source.setRead($0, read) }
+    }
+    func archive(_ id: Int) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].archived = true
+        remote(id) { try await self.source.archive($0) }
+        toast = Toast(text: "archived", undoable: true)
+    }
+    func trash(_ id: Int) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].trashed = true
+        remote(id) { try await self.source.trash($0) }
+        toast = Toast(text: "moved to trash", undoable: true)
+    }
+    func untrash(_ id: Int) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].trashed = false; threads[i].archived = false
+        toast = Toast(text: "restored to inbox", undoable: true)
+    }
+    func deleteForever(_ id: Int) {
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads.removeAll { $0.id == id }
+        toast = Toast(text: "deleted", undoable: true)
+    }
+
+    // ── multi-select ──────────────────────────────────────────────────────
+    @Published var selectedIds: Set<Int> = []
+    var hasSelection: Bool { !selectedIds.isEmpty }
+    func toggleSelect(_ id: Int) { if selectedIds.contains(id) { selectedIds.remove(id) } else { selectedIds.insert(id) } }
+    func selectAllVisible() { selectedIds = Set(visibleThreads.map(\.id)) }
+    func clearSelection() { selectedIds.removeAll() }
+    private func bulk(_ op: (inout MailThread) -> Void, _ label: String) {
+        guard hasSelection else { return }
+        snapshot()
+        for id in selectedIds { if let i = index(id) { op(&threads[i]) } }
+        let n = selectedIds.count; clearSelection()
+        toast = Toast(text: "\(label) \(n)", undoable: true)
+    }
+    func archiveSelected() { bulk({ $0.archived = true }, "archived") }
+    func trashSelected()   { bulk({ $0.trashed = true },  "trashed") }
+    func starSelected()    { bulk({ $0.starred = true },  "starred") }
+    func readSelected()    { bulk({ $0.unread = false },  "marked read") }
+
+    // ── snooze ────────────────────────────────────────────────────────────
+    private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date() }
+    func snooze(_ id: Int) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].snoozedUntil = tomorrow
+        toast = Toast(text: "snoozed until tomorrow", undoable: true)
+    }
+    func unsnooze(_ id: Int) {
+        guard let i = index(id) else { return }
+        threads[i].snoozedUntil = nil
+        toast = Toast(text: "back in inbox", undoable: false)
+    }
+    func snoozeSelected() { bulk({ $0.snoozedUntil = self.tomorrow }, "snoozed") }
+
+    func undo() { if let s = undoSnapshot { threads = s; undoSnapshot = nil }; toast = nil }
+    func dismissToast() { toast = nil }
+
+    // ── compose seam ──────────────────────────────────────────────────────
+    struct ComposeSeed: Equatable { var to = ""; var subject = ""; var body = "" }
+    @Published var composeSeed = ComposeSeed()
+    func compose() { composeSeed = ComposeSeed(); composeOpen = true }
+    func reply(_ t: MailThread) {
+        composeSeed = ComposeSeed(to: t.sender, subject: prefixed(t.subject, "re:"), body: "\n\n" + quote(t))
+        composeOpen = true
+    }
+    func forward(_ t: MailThread) {
+        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: "\n\n" + quote(t))
+        composeOpen = true
+    }
+    private func prefixed(_ s: String, _ p: String) -> String { s.lowercased().hasPrefix(p) ? s : "\(p) \(s)" }
+    private func quote(_ t: MailThread) -> String {
+        let body = bodies[t.id]?.first?.bodyText ?? t.snippet
+        let header = "> on \(shortTime(t.date)), \(t.sender) wrote:"
+        let quoted = body.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
+        return header + "\n" + quoted
+    }
+    func send(to: String, subject: String, body: String) {
+        let id = (threads.map(\.id).max() ?? 100) + 1
+        let recipient = to.trimmingCharacters(in: .whitespaces)
+        let t = MailThread(id: id, accountId: scopeAccountId,
+            sender: recipient.isEmpty ? "(no recipient)" : recipient,
+            subject: subject.isEmpty ? "(no subject)" : subject,
+            snippet: body.isEmpty ? "—" : String(body.prefix(90)),
+            date: Date(), unread: false, starred: false, messageCount: 1, outbound: true)
+        threads.insert(t, at: 0)
+        let cap = (to, subject, body)
+        Task { try? await source.send(to: cap.0, subject: cap.1, body: cap.2) }
+        toast = Toast(text: "message sent", undoable: false)
+    }
+    private var scopeAccountId: Int {
+        if case .account(let id) = scope { return id }
+        return accounts.first?.id ?? 1
+    }
+
+    private func advanceSelectionAwayFrom(_ id: Int) {
+        let list = visibleThreads
+        if let cur = list.firstIndex(where: { $0.id == id }) {
+            let neighbour = list.indices.contains(cur + 1) ? list[cur + 1] : (cur > 0 ? list[cur - 1] : nil)
+            cursorId = neighbour?.id
+            if let pi = panes.firstIndex(of: id) {
+                if let n = neighbour?.id, !panes.contains(n) { panes[pi] = n }
+                else { panes.remove(at: pi); focusedPane = min(focusedPane, max(0, panes.count - 1)) }
+            }
+        } else if let pi = panes.firstIndex(of: id) {
+            panes.remove(at: pi); focusedPane = min(focusedPane, max(0, panes.count - 1))
+        }
+    }
+}

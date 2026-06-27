@@ -1,0 +1,164 @@
+import SwiftUI
+import Combine
+import AppKit
+
+@MainActor
+final class Config: ObservableObject {
+    enum Mode: String { case system, light, dark }
+
+    @Published var mode: Mode = .dark
+    @Published var accent: Color = Color(hex: 0x2F5BF1)
+
+    var colorScheme: ColorScheme? {
+        switch mode { case .light: return .light; case .dark: return .dark; case .system: return nil }
+    }
+    @Published var radius: CGFloat = 10
+    @Published var sidebarWidth: CGFloat = 240
+    @Published var listWidth: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: "listWidth")
+        return v >= 280 && v <= 620 ? CGFloat(v) : 360
+    }()
+    @Published var dividerWidth: CGFloat = 8
+    @Published var fontSize: CGFloat = 13
+    @Published var compact: Bool = false
+
+    var rowPad: CGFloat { compact ? 7 : 11 }
+
+    private var fileWatch: DispatchSourceFileSystemObject?
+    private var dirWatch: DispatchSourceFileSystemObject?
+    private var fileFD: Int32 = -1
+    private var dirFD: Int32 = -1
+
+    static var path: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/config.toml")
+    }
+
+    init() { load(); startWatching() }
+
+    func save() {
+        let toml = """
+        # boxtty config — written by the in-app settings sheet. Edit freely;
+        # changes are watched and applied live (no relaunch).
+
+        [theme]
+        mode = "\(mode.rawValue)"
+        accent = "\(Config.hex(accent))"
+        radius = \(Int(radius))
+        font_size = \(Int(fontSize))
+
+        [layout]
+        density = "\(compact ? "compact" : "comfortable")"
+        sidebar_width = \(Int(sidebarWidth))
+        divider_width = \(Int(dividerWidth))
+        """
+        try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
+    }
+
+    static func hex(_ c: Color) -> String {
+        let n = NSColor(c).usingColorSpace(.sRGB) ?? .black
+        return String(format: "#%02X%02X%02X",
+                      Int((n.redComponent * 255).rounded()),
+                      Int((n.greenComponent * 255).rounded()),
+                      Int((n.blueComponent * 255).rounded()))
+    }
+
+    func load() {
+        guard let text = try? String(contentsOf: Config.path, encoding: .utf8) else { return }
+        let kv = Config.parseTOML(text)
+        if let m = kv["theme.mode"], let parsed = Mode(rawValue: m) { mode = parsed }
+        if let a = kv["theme.accent"], let c = Config.color(a) { accent = c }
+        if let r = kv["theme.radius"], let v = Double(r) { radius = CGFloat(v) }
+        if let s = kv["layout.sidebar_width"], let v = Double(s) { sidebarWidth = max(180, min(420, CGFloat(v))) }
+        if let d = kv["layout.divider_width"], let v = Double(d) { dividerWidth = CGFloat(v) }
+        if let f = kv["theme.font_size"], let v = Double(f) { fontSize = CGFloat(v) }
+        if let den = kv["layout.density"] { compact = den == "compact" }
+    }
+
+    private func startWatching() {
+        let dir = Config.path.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        dirFD = open(dir.path, O_EVTONLY)
+        if dirFD >= 0 {
+            let d = DispatchSource.makeFileSystemObjectSource(fileDescriptor: dirFD, eventMask: [.write], queue: .main)
+            d.setEventHandler { [weak self] in self?.load(); self?.armFileWatch() }
+            d.resume()
+            dirWatch = d
+        }
+        armFileWatch()
+    }
+
+    private func armFileWatch() {
+        guard fileWatch == nil, FileManager.default.fileExists(atPath: Config.path.path) else { return }
+        fileFD = open(Config.path.path, O_EVTONLY)
+        guard fileFD >= 0 else { return }
+        let f = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fileFD, eventMask: [.write, .delete, .rename, .extend], queue: .main)
+        f.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.load()
+            if f.data.contains(.delete) || f.data.contains(.rename) {
+                f.cancel(); if self.fileFD >= 0 { close(self.fileFD) }
+                self.fileFD = -1; self.fileWatch = nil
+            }
+        }
+        f.resume()
+        fileWatch = f
+    }
+
+    nonisolated static func parseTOML(_ text: String) -> [String: String] {
+        var out: [String: String] = [:]
+        var section = ""
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            if line.hasPrefix("[") && line.hasSuffix("]") {
+                section = line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+                continue
+            }
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let key = line[..<eq].trimmingCharacters(in: .whitespaces)
+            var val = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            if let hash = val.firstIndex(of: "#"), !val.hasPrefix("\"") {
+                val = val[..<hash].trimmingCharacters(in: .whitespaces)
+            }
+            val = val.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            out[(section.isEmpty ? key : "\(section).\(key)")] = val
+        }
+        return out
+    }
+
+    static func color(_ s: String) -> Color? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("#"), let v = UInt32(t.dropFirst(), radix: 16) {
+            return t.count == 7 ? Color(hex: v) : nil
+        }
+        if t.lowercased().hasPrefix("oklch(") {
+            let inner = t.dropFirst(6).dropLast()
+            let parts = inner.replacingOccurrences(of: "/", with: " ")
+                .split(whereSeparator: { $0 == " " || $0 == "," })
+                .compactMap { Double($0) }
+            guard parts.count >= 3 else { return nil }
+            let (r, g, b) = oklchToSRGB(parts[0], parts[1], parts[2])
+            let a = parts.count >= 4 ? parts[3] : 1
+            return Color(.sRGB, red: r, green: g, blue: b, opacity: a)
+        }
+        return nil
+    }
+
+    static func oklchToSRGB(_ L: Double, _ C: Double, _ h: Double) -> (Double, Double, Double) {
+        let hr = h * .pi / 180
+        let a = C * cos(hr), b = C * sin(hr)
+        let l_ = L + 0.3963377774 * a + 0.2158037573 * b
+        let m_ = L - 0.1055613458 * a - 0.0638541728 * b
+        let s_ = L - 0.0894841775 * a - 1.2914855480 * b
+        let l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_
+        let lr =  4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+        let lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+        let lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        func g(_ x: Double) -> Double {
+            let c = max(0, min(1, x))
+            return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
+        }
+        return (g(lr), g(lg), g(lb))
+    }
+}

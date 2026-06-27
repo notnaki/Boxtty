@@ -1,0 +1,85 @@
+import Foundation
+
+enum Provider: String, Codable, CaseIterable {
+    case gmail, outlook
+    var label: String { self == .gmail ? "Gmail" : "Outlook" }
+}
+
+struct Account: Identifiable, Hashable {
+    let id: Int
+    var email: String
+    var provider: Provider
+    var initial: String { String(email.first ?? "?").uppercased() }
+}
+
+struct MailThread: Identifiable, Hashable, Codable {
+    let id: Int
+    var accountId: Int
+    var sender: String
+    var subject: String
+    var snippet: String
+    var date: Date
+    var unread: Bool
+    var starred: Bool
+    var messageCount: Int
+    var archived: Bool = false
+    var trashed: Bool = false
+    var outbound: Bool = false
+    var draft: Bool = false
+    var snoozedUntil: Date? = nil
+    var gmailId: String? = nil
+}
+
+enum Folder: String, CaseIterable, Hashable {
+    case inbox, starred, snoozed, sent, drafts, trash
+    var title: String { rawValue }
+    var icon: String {
+        switch self {
+        case .inbox: return "tray"
+        case .starred: return "star"
+        case .snoozed: return "moon.zzz"
+        case .sent: return "paperplane"
+        case .drafts: return "doc"
+        case .trash: return "trash"
+        }
+    }
+    func contains(_ t: MailThread) -> Bool {
+        let snoozed = t.snoozedUntil != nil
+        switch self {
+        case .trash:   return t.trashed
+        case .inbox:   return !t.trashed && !t.archived && !t.outbound && !t.draft && !snoozed
+        case .starred: return !t.trashed && t.starred && !snoozed
+        case .snoozed: return !t.trashed && snoozed
+        case .sent:    return !t.trashed && t.outbound
+        case .drafts:  return !t.trashed && t.draft
+        }
+    }
+}
+
+struct Message: Identifiable, Hashable {
+    let id: Int
+    var threadId: Int
+    var from: String
+    var fromEmail: String
+    var to: [String]
+    var date: Date
+    var bodyText: String
+}
+
+enum MailboxScope: Hashable {
+    case allInboxes
+    case account(Int)
+}
+
+func shortTime(_ date: Date) -> String {
+    let cal = Calendar.current
+    let f = DateFormatter()
+    if cal.isDateInToday(date) {
+        f.dateFormat = "h:mm a"
+    } else if cal.isDate(date, equalTo: .now, toGranularity: .year) {
+        f.dateFormat = "MMM d"
+    } else {
+        f.dateFormat = "MMM d, yyyy"
+    }
+    return f.string(from: date)
+}
