@@ -32,10 +32,11 @@ struct MailThread: Identifiable, Hashable, Codable {
     var fromEmail: String? = nil      // who a reply should go to (Reply-To ?? From of the last message)
     var lastMessageId: String? = nil  // RFC Message-ID of the last message ⇒ In-Reply-To
     var references: String? = nil     // References chain ⇒ keeps the reply in the conversation
+    var triage: String? = nil         // Gmail category: social/promotions/updates/forums (nil = primary)
 }
 
 enum Folder: String, CaseIterable, Hashable {
-    case inbox, starred, snoozed, sent, drafts, trash
+    case inbox, starred, snoozed, sent, drafts, archive, trash
     var title: String { rawValue }
     var icon: String {
         switch self {
@@ -44,6 +45,7 @@ enum Folder: String, CaseIterable, Hashable {
         case .snoozed: return "moon.zzz"
         case .sent: return "paperplane"
         case .drafts: return "doc"
+        case .archive: return "archivebox"
         case .trash: return "trash"
         }
     }
@@ -56,6 +58,7 @@ enum Folder: String, CaseIterable, Hashable {
         case .snoozed: return !t.trashed && snoozed
         case .sent:    return !t.trashed && t.outbound
         case .drafts:  return !t.trashed && t.draft
+        case .archive: return t.archived && !t.trashed && !t.outbound && !t.draft
         }
     }
 }
@@ -93,6 +96,27 @@ enum MailboxScope: Hashable {
 }
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
+
+enum InboxCategory: String, CaseIterable, Identifiable {
+    case all, primary, social, promotions, updates
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .all: return "tray.full"
+        case .primary: return "person.crop.circle"
+        case .social: return "person.2"
+        case .promotions: return "tag"
+        case .updates: return "bell"
+        }
+    }
+    func matches(_ triage: String?) -> Bool {
+        switch self {
+        case .all: return true
+        case .primary: return triage == nil || triage == "forums"   // forums fold into primary
+        default: return triage == rawValue
+        }
+    }
+}
 
 enum SnoozePreset: String, CaseIterable, Identifiable {
     case laterToday, thisEvening, tomorrow, thisWeekend, nextWeek
@@ -142,6 +166,7 @@ extension Folder {
         case .sent:    return "in:sent"
         case .drafts:  return "in:drafts"
         case .trash:   return "in:trash"
+        case .archive: return "-in:inbox -in:sent -in:draft -in:trash -in:spam -in:chats"
         case .starred: return "is:starred"
         case .snoozed: return nil
         }

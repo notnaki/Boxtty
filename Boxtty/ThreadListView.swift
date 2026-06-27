@@ -10,6 +10,7 @@ struct ThreadListView: View {
         let threads = state.visibleThreads
         VStack(spacing: 0) {
             header(count: threads.count)
+            if state.folder == .inbox && state.search.isEmpty { categoryBar }
             if state.hasSelection { BulkBar() }
             Divider().overlay(Theme.line)
             ScrollView {
@@ -32,6 +33,24 @@ struct ThreadListView: View {
             }
             StatusBar(count: threads.count)
         }
+    }
+
+    private var categoryBar: some View {
+        HStack(spacing: 4) {
+            ForEach(InboxCategory.allCases) { c in
+                Button { state.inboxCategory = c; state.cursorId = state.visibleThreads.first?.id } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: c.icon).font(.system(size: 9))
+                        Text(c.rawValue).font(Theme.mono(11, state.inboxCategory == c ? .semibold : .regular))
+                    }
+                    .foregroundStyle(state.inboxCategory == c ? Theme.text : Theme.muted)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(state.inboxCategory == c ? config.accent.opacity(0.14) : .clear, in: Capsule())
+                }.buttonStyle(.plain)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12).padding(.bottom, 6).background(Theme.canvas)
     }
 
     private var title: String {
@@ -199,6 +218,7 @@ private struct EmptyListState: View {
         case .snoozed: return ("nothing snoozed", "press z to snooze mail until later.", false)
         case .sent:    return ("nothing sent yet", "messages you send land here.", false)
         case .drafts:  return ("no drafts", "messages you start but don't send live here.", false)
+        case .archive: return ("no archived mail", "mail you archive lands here — all mail outside inbox, sent and trash.", false)
         case .trash:   return ("trash is empty", "archived and deleted mail can be recovered from here.", false)
         }
     }

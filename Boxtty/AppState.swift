@@ -9,6 +9,7 @@ final class AppState: ObservableObject {
 
     @Published var scope: MailboxScope = .allInboxes
     @Published var folder: Folder = .inbox
+    @Published var inboxCategory: InboxCategory = .all
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
     @Published var cursorId: Int?
@@ -190,7 +191,7 @@ final class AppState: ObservableObject {
     }
     func loadMore() {
         guard isConnected, !loadingMore, !exhausted.contains(folder), let q = folder.gmailQuery else { return }
-        guard let oldest = visibleThreads.last?.date else { return }
+        let oldest = visibleThreads.last?.date ?? Date()
         loadingMore = true
         Task {
             defer { loadingMore = false }
@@ -328,6 +329,7 @@ final class AppState: ObservableObject {
             return threads.filter { q.isEmpty || q.matches($0) }.sorted { $0.date > $1.date }
         }
         var list = threads.filter { folder.contains($0) }
+        if folder == .inbox, inboxCategory != .all { list = list.filter { inboxCategory.matches($0.triage) } }
         if case .account(let id) = scope { list = list.filter { $0.accountId == id } }
         return list.sorted { $0.date > $1.date }
     }
@@ -380,7 +382,7 @@ final class AppState: ObservableObject {
     private func index(_ id: Int) -> Int? { threads.firstIndex { $0.id == id } }
 
     // ── navigation ────────────────────────────────────────────────────────
-    func go(_ f: Folder) { folder = f; back(); cursorId = visibleThreads.first?.id }
+    func go(_ f: Folder) { folder = f; back(); cursorId = visibleThreads.first?.id; if f == .archive { loadMore() } }
     func go(scope s: MailboxScope) { scope = s; back(); cursorId = visibleThreads.first?.id }
 
     private func markReadAndLoad(_ id: Int) {

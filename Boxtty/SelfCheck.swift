@@ -184,6 +184,14 @@ enum SelfCheck {
         check(!MailWebView.blockRemoteImages("<img src=\"https://x/a.png\">").contains("https://"), "img: remote src stripped")
         check(MailWebView.blockRemoteImages("<img src=\"cid:x\">").contains("cid:x"), "img: inline src kept")
 
+        // ── triage categories + all-mail ──
+        check(GmailSource.triageFromLabels(["INBOX", "CATEGORY_PROMOTIONS"]) == "promotions", "triage: promotions")
+        check(GmailSource.triageFromLabels(["INBOX"]) == nil, "triage: primary (no category)")
+        check(InboxCategory.primary.matches(nil), "category: primary matches no-category")
+        check(InboxCategory.social.matches("social") && !InboxCategory.social.matches("promotions"), "category: social filters")
+        check(InboxCategory.all.matches("promotions"), "category: all matches everything")
+        check(Folder.archive.gmailQuery?.contains("-in:inbox") == true, "all-mail: archive query excludes inbox")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

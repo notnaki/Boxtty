@@ -205,7 +205,8 @@ struct GmailSource: MailSource {
             outbound: isSent, draft: isDraft, gmailId: gid,
             fromEmail: Self.email(partyField),
             lastMessageId: header("message-id").nilIfEmpty,
-            references: header("references").nilIfEmpty)
+            references: header("references").nilIfEmpty,
+            triage: Self.triageFromLabels(allLabels))
     }
 
     func messages(for thread: MailThread) async throws -> [Message] {
@@ -400,6 +401,14 @@ struct GmailSource: MailSource {
         var t = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while t.count % 4 != 0 { t += "=" }
         return Data(base64Encoded: t)
+    }
+    /// Gmail smart-category from labels (nil = primary).
+    static func triageFromLabels(_ labels: [String]) -> String? {
+        if labels.contains("CATEGORY_SOCIAL") { return "social" }
+        if labels.contains("CATEGORY_PROMOTIONS") { return "promotions" }
+        if labels.contains("CATEGORY_UPDATES") { return "updates" }
+        if labels.contains("CATEGORY_FORUMS") { return "forums" }
+        return nil
     }
     /// Caelis label→folder projection. Priority: TRASH > SPAM > DRAFT > SENT > INBOX > archive.
     static func folderFromLabels(_ labels: [String]) -> String {
