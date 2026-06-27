@@ -21,6 +21,8 @@ final class AppState: ObservableObject {
 
     @Published var scheduled: [ScheduledItem] = ScheduledItem.load()
     @Published var scheduledOpen = false
+    @Published var rules: [MailRule] = MailRule.load()
+    @Published var filtersOpen = false
     @Published var aiOpen = false
     @Published var aiLoading = false
     @Published var aiResult: String?
@@ -205,6 +207,14 @@ final class AppState: ObservableObject {
             }
             let liveIds = Set(merged.map(\.id))
             bodies = bodies.filter { liveIds.contains($0.key) }
+            // auto-apply filter rules to newly-arrived threads
+            let activeRules = rules.filter { $0.enabled && !$0.value.isEmpty }
+            if !activeRules.isEmpty {
+                let oldGids = Set(threads.compactMap(\.gmailId))
+                for i in merged.indices where merged[i].gmailId.map { !oldGids.contains($0) } ?? false {
+                    for r in activeRules { applyRule(r, &merged[i]) }
+                }
+            }
             notifyArrivals(merged)
             threads = merged
             exhausted.removeAll()   // fresh full load — older pages may exist again
@@ -270,8 +280,31 @@ final class AppState: ObservableObject {
     }
     private func remote(_ id: Int, _ op: @escaping (String) async throws -> Void) {
         guard let gid = threads.first(where: { $0.id == id })?.gmailId else { return }
+        remoteGid(gid, op)
+    }
+    private func remoteGid(_ gid: String, _ op: @escaping (String) async throws -> Void) {
         pendingGids.insert(gid)
         Task { defer { pendingGids.remove(gid) }; try? await op(gid) }
+    }
+    func saveRules() { MailRule.save(rules) }
+    /// Apply enabled rules to a thread in `merged` (during reload) or by index. Returns true if it changed.
+    @discardableResult private func applyRule(_ r: MailRule, _ t: inout MailThread) -> Bool {
+        guard let g = t.gmailId, r.matches(t) else { return false }
+        switch r.action {
+        case "archive": guard !t.archived else { return false }; t.archived = true; remoteGid(g) { try await self.source.archive($0) }
+        case "trash":   guard !t.trashed else { return false };  t.trashed = true;  remoteGid(g) { try await self.source.trash($0) }
+        case "read":    guard t.unread else { return false };    t.unread = false;  remoteGid(g) { try await self.source.setRead($0, true) }
+        case "star":    guard !t.starred else { return false };  t.starred = true;  remoteGid(g) { try await self.source.setStarred($0, true) }
+        default: return false
+        }
+        return true
+    }
+    func applyRulesNow() {
+        let active = rules.filter { $0.enabled && !$0.value.isEmpty }
+        guard !active.isEmpty else { return }
+        var changed = 0
+        for i in threads.indices { for r in active { if applyRule(r, &threads[i]) { changed += 1 } } }
+        toast = Toast(text: "rules applied to \(changed)", undoable: false)
     }
 
     private var pollTimer: Timer?

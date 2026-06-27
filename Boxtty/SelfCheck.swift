@@ -192,6 +192,13 @@ enum SelfCheck {
         check(InboxCategory.all.matches("promotions"), "category: all matches everything")
         check(Folder.archive.gmailQuery?.contains("-in:inbox") == true, "all-mail: archive query excludes inbox")
 
+        // ── filter rules matching ──
+        let rt = MailThread(id: 1, accountId: 1, sender: "The Boss", subject: "Q3 report", snippet: "", date: snow, unread: true, starred: false, messageCount: 1, fromEmail: "boss@co.com")
+        check(MailRule(field: "from", op: "contains", value: "boss", action: "archive").matches(rt), "rule: from contains (name/email)")
+        check(MailRule(field: "subject", op: "contains", value: "report", action: "read").matches(rt), "rule: subject contains")
+        check(!MailRule(field: "from", op: "is", value: "nope", action: "trash").matches(rt), "rule: is rejects mismatch")
+        check(!MailRule(field: "from", op: "contains", value: "", action: "star").matches(rt), "rule: empty value never matches")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

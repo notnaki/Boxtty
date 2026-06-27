@@ -97,6 +97,35 @@ enum MailboxScope: Hashable {
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
 
+struct MailRule: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var enabled = true
+    var field = "from"        // from | subject
+    var op = "contains"       // contains | not_contains | is
+    var value = ""
+    var action = "archive"    // archive | trash | read | star
+    func matches(_ t: MailThread) -> Bool {
+        let v = value.lowercased().trimmingCharacters(in: .whitespaces)
+        guard !v.isEmpty else { return false }
+        let hay = (field == "subject" ? t.subject : "\(t.sender) \(t.fromEmail ?? "")").lowercased()
+        switch op {
+        case "contains":     return hay.contains(v)
+        case "not_contains": return !hay.contains(v)
+        case "is":           return hay == v
+        default:             return false
+        }
+    }
+    static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/rules.json") }
+    static func load() -> [MailRule] {
+        guard let d = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([MailRule].self, from: d)) ?? []
+    }
+    static func save(_ rules: [MailRule]) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(rules) { try? d.write(to: url) }
+    }
+}
+
 struct ScheduledItem: Codable, Identifiable, Hashable {
     var id = UUID()
     var to: String; var cc: String = ""; var bcc: String = ""

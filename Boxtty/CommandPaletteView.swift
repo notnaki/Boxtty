@@ -22,6 +22,7 @@ struct CommandPaletteView: View {
             PaletteAction(label: "toggle sidebar", hint: "⌘B") { state.sidebarCollapsed.toggle() },
             PaletteAction(label: "toggle density", hint: "⇧⌘D") { config.compact.toggle() },
             PaletteAction(label: "open settings", hint: "⌘,") { state.settingsOpen = true },
+            PaletteAction(label: "filters / rules", hint: nil) { state.filtersOpen = true },
             PaletteAction(label: "connect an account", hint: nil) { state.connectOpen = true },
             PaletteAction(label: "mark all inbox read", hint: nil) { state.markAllRead() },
             PaletteAction(label: "scheduled" + (state.scheduled.isEmpty ? "" : " (\(state.scheduled.count))"), hint: nil) { state.scheduledOpen = true },
