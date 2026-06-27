@@ -41,7 +41,7 @@ struct CommandPaletteView: View {
                     Text("›").font(Theme.mono(15, .semibold)).foregroundStyle(config.accent)
                     TextField("type a command", text: $query)
                         .textFieldStyle(.plain).font(Theme.mono(14)).focused($focused)
-                        .onKeyPress(.downArrow) { active = min(active + 1, filtered.count - 1); return .handled }
+                        .onKeyPress(.downArrow) { active = filtered.isEmpty ? 0 : min(active + 1, filtered.count - 1); return .handled }
                         .onKeyPress(.upArrow) { active = max(active - 1, 0); return .handled }
                         .onKeyPress(.return) { runActive(); return .handled }
                         .onKeyPress(.escape) { close(); return .handled }

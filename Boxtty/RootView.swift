@@ -61,7 +61,7 @@ struct RootView: View {
                     // list shrinks to a resizable column with the reading pane(s).
                     HStack(spacing: 0) {
                         ThreadListView()
-                            .frame(maxWidth: reading ? config.listWidth : .infinity)
+                            .frame(minWidth: reading ? 280 : nil, maxWidth: reading ? config.listWidth : .infinity)
 
                         if reading {
                             PaneResizer(config: config)
@@ -104,6 +104,8 @@ struct RootView: View {
         .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
         .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
         .onChange(of: state.composeOpen) { if !state.composeOpen { keyFocus = true } }
+        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
+        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }

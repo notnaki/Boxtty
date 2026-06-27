@@ -79,7 +79,7 @@ struct ThreadDetailView: View {
 private struct MessageBlock: View {
     let message: Message
     @State private var expanded: Bool
-    @State private var webHeight: CGFloat = 60
+    @State private var webHeight: CGFloat = 120   // closer to a typical message ⇒ less load-time height jump
     init(message: Message, startExpanded: Bool = true) { self.message = message; _expanded = State(initialValue: startExpanded) }
     private var preview: String { message.bodyText.split(separator: "\n").first.map(String.init) ?? "" }
 
