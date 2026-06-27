@@ -72,15 +72,18 @@ final class AppState: ObservableObject {
     }
     func cancelScheduled(_ id: UUID) { scheduled.removeAll { $0.id == id }; ScheduledItem.save(scheduled) }
     func runAI(_ kind: AIKind, _ thread: MailThread) {
-        guard let key = configRef?.aiKey, !key.isEmpty else { toast = Toast(text: "add an Anthropic API key in settings", undoable: false); return }
+        let provider = AIProvider(rawValue: configRef?.aiProvider ?? "apple") ?? .apple
+        let key = configRef?.aiKey ?? ""
+        if provider.needsKey, key.isEmpty { toast = Toast(text: "add a \(provider.title) API key in settings", undoable: false); return }
         let msgs = bodies[thread.id] ?? []
         let convo = msgs.map { "From: \($0.from) <\($0.fromEmail)>\n\($0.bodyText)" }.joined(separator: "\n\n---\n\n")
         let content = "Subject: \(thread.subject)\n\n" + (convo.isEmpty ? thread.snippet : convo)
         aiKind = kind; aiThreadId = thread.id; aiResult = nil; aiLoading = true; aiOpen = true
-        let model = configRef?.aiModel ?? AIService.defaultModel
+        let base = configRef?.aiBaseUrl ?? ""
+        let model = (configRef?.aiModel).flatMap { $0.isEmpty ? nil : $0 } ?? provider.defaultModel
         Task {
             defer { aiLoading = false }
-            do { aiResult = try await AIService.complete(kind: kind, content: content, key: key, model: model) }
+            do { aiResult = try await AIService.complete(kind: kind, content: content, provider: provider, key: key, baseURL: base, model: model) }
             catch { aiResult = "error: \(error.localizedDescription)" }
         }
     }

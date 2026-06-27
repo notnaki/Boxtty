@@ -1,4 +1,32 @@
 import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+enum AIProvider: String, CaseIterable, Identifiable {
+    case apple, anthropic, openai, gemini, ollama
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .apple: return "Apple Intelligence (on-device)"
+        case .anthropic: return "Anthropic (Claude)"
+        case .openai: return "OpenAI"
+        case .gemini: return "Google Gemini"
+        case .ollama: return "Ollama (local)"
+        }
+    }
+    var needsKey: Bool { self == .anthropic || self == .openai || self == .gemini }
+    var needsBaseURL: Bool { self == .openai || self == .ollama }
+    var defaultModel: String {
+        switch self {
+        case .apple: return ""
+        case .anthropic: return "claude-haiku-4-5-20251001"
+        case .openai: return "gpt-4o-mini"
+        case .gemini: return "gemini-2.0-flash"
+        case .ollama: return "llama3.1"
+        }
+    }
+}
 
 enum AIKind: String, CaseIterable, Identifiable {
     case summarize, smartReply, actionItems
@@ -33,32 +61,102 @@ enum AIKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// Minimal Anthropic Messages API client for the in-app AI assist.
+/// Provider-agnostic AI assist (Apple on-device, Anthropic, OpenAI, Gemini, Ollama).
 enum AIService {
-    static let defaultModel = "claude-haiku-4-5-20251001"
+    static func complete(kind: AIKind, content: String, provider: AIProvider,
+                         key: String, baseURL: String, model: String) async throws -> String {
+        let prompt = "\(kind.instruction)\n\n---\n\(content)"
+        switch provider {
+        case .apple:     return try await apple(system: kind.system, prompt: prompt)
+        case .anthropic: return try await anthropic(system: kind.system, prompt: prompt, key: key, model: model)
+        case .openai:    return try await openAICompatible(system: kind.system, prompt: prompt, key: key, model: model,
+                                                           base: baseURL.isEmpty ? "https://api.openai.com" : baseURL, auth: true)
+        case .ollama:    return try await openAICompatible(system: kind.system, prompt: prompt, key: "", model: model,
+                                                           base: baseURL.isEmpty ? "http://localhost:11434" : baseURL, auth: false, ollama: true)
+        case .gemini:    return try await gemini(system: kind.system, prompt: prompt, key: key, model: model)
+        }
+    }
 
-    static func complete(kind: AIKind, content: String, key: String, model: String) async throws -> String {
+    // ── Apple Intelligence (on-device, no key) ────────────────────────────
+    static func apple(system: String, prompt: String) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available:
+                let session = LanguageModelSession(instructions: system)
+                let resp = try await session.respond(to: prompt)
+                return resp.content
+            case .unavailable(let reason):
+                throw err("Apple Intelligence unavailable (\(reason))")
+            }
+        }
+        #endif
+        throw err("Apple Intelligence requires macOS 26+ with Apple Intelligence enabled")
+    }
+
+    // ── Anthropic ─────────────────────────────────────────────────────────
+    static func anthropic(system: String, prompt: String, key: String, model: String) async throws -> String {
+        guard !key.isEmpty else { throw err("add an Anthropic API key") }
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         req.httpMethod = "POST"
         req.setValue(key, forHTTPHeaderField: "x-api-key")
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
+        let body: [String: Any] = ["model": model, "max_tokens": 1024, "system": system,
+                                   "messages": [["role": "user", "content": prompt]]]
+        let data = try await send(req, body)
+        struct R: Decodable { let content: [B]; struct B: Decodable { let text: String? } }
+        return text((try? JSONDecoder().decode(R.self, from: data))?.content.compactMap(\.text).joined(separator: "\n"))
+    }
+
+    // ── OpenAI / Ollama (chat/completions or ollama chat) ─────────────────
+    static func openAICompatible(system: String, prompt: String, key: String, model: String,
+                                 base: String, auth: Bool, ollama: Bool = false) async throws -> String {
+        let path = ollama ? "/api/chat" : "/v1/chat/completions"
+        var req = URLRequest(url: URL(string: base + path)!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if auth { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        var body: [String: Any] = ["model": model, "messages": [["role": "system", "content": system], ["role": "user", "content": prompt]]]
+        if ollama { body["stream"] = false }
+        let data = try await send(req, body)
+        if ollama {
+            struct R: Decodable { let message: M?; struct M: Decodable { let content: String? } }
+            return text((try? JSONDecoder().decode(R.self, from: data))?.message?.content)
+        }
+        struct R: Decodable { let choices: [C]; struct C: Decodable { let message: M; struct M: Decodable { let content: String? } } }
+        return text((try? JSONDecoder().decode(R.self, from: data))?.choices.first?.message.content)
+    }
+
+    // ── Gemini ────────────────────────────────────────────────────────────
+    static func gemini(system: String, prompt: String, key: String, model: String) async throws -> String {
+        guard !key.isEmpty else { throw err("add a Gemini API key") }
+        var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(key)")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: Any] = [
-            "model": model,
-            "max_tokens": 1024,
-            "system": kind.system,
-            "messages": [["role": "user", "content": "\(kind.instruction)\n\n---\n\(content)"]],
+            "system_instruction": ["parts": [["text": system]]],
+            "contents": [["parts": [["text": prompt]]]],
         ]
+        let data = try await send(req, body)
+        struct R: Decodable { let candidates: [C]?; struct C: Decodable { let content: Ct?; struct Ct: Decodable { let parts: [P]?; struct P: Decodable { let text: String? } } } }
+        let t = (try? JSONDecoder().decode(R.self, from: data))?.candidates?.first?.content?.parts?.compactMap(\.text).joined(separator: "\n")
+        return text(t)
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────
+    private static func send(_ req: URLRequest, _ body: [String: Any]) async throws -> Data {
+        var req = req
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
-            let msg = String(data: data, encoding: .utf8) ?? "request failed"
-            throw NSError(domain: "ai", code: (resp as? HTTPURLResponse)?.statusCode ?? 0,
-                          userInfo: [NSLocalizedDescriptionKey: msg])
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw err(String(data: data, encoding: .utf8) ?? "request failed")
         }
-        struct R: Decodable { let content: [Block]; struct Block: Decodable { let text: String? } }
-        let r = try JSONDecoder().decode(R.self, from: data)
-        let text = r.content.compactMap(\.text).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? "(no response)" : text
+        return data
     }
+    private static func text(_ s: String?) -> String {
+        let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "(no response)" : t
+    }
+    private static func err(_ m: String) -> Error { NSError(domain: "ai", code: 0, userInfo: [NSLocalizedDescriptionKey: m]) }
 }

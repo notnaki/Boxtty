@@ -104,19 +104,33 @@ struct SettingsView: View {
                     }
 
                     section("ai assist") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("anthropic api key").font(Theme.mono(12)).foregroundStyle(Theme.muted)
-                            SecureField("sk-ant-…", text: $config.aiKey)
-                                .textFieldStyle(.plain).font(Theme.mono(11)).padding(8)
-                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.lineSoft, lineWidth: 1))
+                        row("provider") {
+                            Picker("", selection: $config.aiProvider) {
+                                ForEach(AIProvider.allCases) { Text($0.title).tag($0.rawValue) }
+                            }.labelsHidden().frame(width: 240)
                         }
-                        row("model") {
-                            Picker("", selection: $config.aiModel) {
-                                Text("haiku 4.5 (fast)").tag("claude-haiku-4-5-20251001")
-                                Text("sonnet 4.6").tag("claude-sonnet-4-6")
-                                Text("opus 4.8").tag("claude-opus-4-8")
-                            }.labelsHidden().frame(width: 200)
+                        if AIProvider(rawValue: config.aiProvider)?.needsKey ?? false {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("api key").font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                                SecureField("key…", text: $config.aiKey)
+                                    .textFieldStyle(.plain).font(Theme.mono(11)).padding(8)
+                                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.lineSoft, lineWidth: 1))
+                            }
+                        }
+                        if AIProvider(rawValue: config.aiProvider)?.needsBaseURL ?? false {
+                            row("base url") {
+                                TextField(AIProvider(rawValue: config.aiProvider) == .ollama ? "http://localhost:11434" : "https://api.openai.com", text: $config.aiBaseUrl)
+                                    .textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 220).padding(.vertical, 3)
+                                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+                            }
+                        }
+                        if config.aiProvider != "apple" {
+                            row("model") {
+                                TextField(AIProvider(rawValue: config.aiProvider)?.defaultModel ?? "", text: $config.aiModel)
+                                    .textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 220).padding(.vertical, 3)
+                                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+                            }
                         }
                     }
 

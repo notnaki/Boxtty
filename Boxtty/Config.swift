@@ -35,8 +35,10 @@ final class Config: ObservableObject {
     @Published var syncIdle: Bool = true
     @Published var pollSeconds: Int = 20
     // ai
-    @Published var aiKey: String = ""              // Anthropic API key (stored in ai-key.txt)
-    @Published var aiModel: String = "claude-haiku-4-5-20251001"
+    @Published var aiProvider: String = "apple"    // apple | anthropic | openai | gemini | ollama
+    @Published var aiKey: String = ""              // API key (stored in ai-key.txt)
+    @Published var aiBaseUrl: String = ""          // for openai-compatible / ollama
+    @Published var aiModel: String = ""            // empty ⇒ provider default
     // keyboard: single-key action bindings (vim-style)
     static let keyActions: [(String, String)] = [
         ("next", "next message"), ("prev", "previous message"), ("open", "open"), ("back", "back to list"),
@@ -97,6 +99,8 @@ final class Config: ObservableObject {
         poll_seconds = \(pollSeconds)
 
         [ai]
+        provider = "\(aiProvider)"
+        base_url = "\(aiBaseUrl)"
         model = "\(aiModel)"
 
         [keys]
@@ -136,7 +140,9 @@ final class Config: ObservableObject {
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
         aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
-        if let m = kv["ai.model"], !m.isEmpty { aiModel = m }
+        if let pv = kv["ai.provider"], !pv.isEmpty { aiProvider = pv }
+        if let bu = kv["ai.base_url"] { aiBaseUrl = bu }
+        if let m = kv["ai.model"] { aiModel = m }
         for (action, _) in Config.keyActions { if let k = kv["keys.\(action)"], !k.isEmpty { keymap[action] = k } }
     }
 
