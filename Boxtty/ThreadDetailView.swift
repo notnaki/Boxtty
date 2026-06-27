@@ -78,6 +78,7 @@ struct ThreadDetailView: View {
 
 private struct MessageBlock: View {
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var config: Config
     let message: Message
     @State private var expanded: Bool
     @State private var webHeight: CGFloat = 120   // closer to a typical message ⇒ less load-time height jump
@@ -108,7 +109,7 @@ private struct MessageBlock: View {
             .buttonStyle(.plain)
             if expanded {
                 if let html = message.html, !html.isEmpty {
-                    MailWebView(html: html, height: $webHeight)
+                    MailWebView(html: html, height: $webHeight, darkEmail: config.darkEmail)
                         .frame(height: webHeight)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {

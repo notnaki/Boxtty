@@ -22,7 +22,19 @@ final class Config: ObservableObject {
     @Published var fontSize: CGFloat = 13
     @Published var compact: Bool = false
 
+    // mail behavior
+    @Published var markReadOnOpen: Bool = true
+    @Published var notifyOnArrival: Bool = true
+    @Published var darkEmail: Bool = true
+    // compose
+    @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
+    @Published var signature: String = ""        // stored in signature.txt (multi-line)
+    // sync
+    @Published var syncIdle: Bool = true
+    @Published var pollSeconds: Int = 20
+
     var rowPad: CGFloat { compact ? 7 : 11 }
+    static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
 
     private var fileWatch: DispatchSourceFileSystemObject?
     private var dirWatch: DispatchSourceFileSystemObject?
@@ -50,9 +62,22 @@ final class Config: ObservableObject {
         density = "\(compact ? "compact" : "comfortable")"
         sidebar_width = \(Int(sidebarWidth))
         divider_width = \(Int(dividerWidth))
+
+        [mail]
+        mark_read_on_open = \(markReadOnOpen)
+        notify_on_arrival = \(notifyOnArrival)
+        dark_email = \(darkEmail)
+
+        [compose]
+        undo_send_seconds = \(undoSendSeconds)
+
+        [sync]
+        idle = \(syncIdle)
+        poll_seconds = \(pollSeconds)
         """
         try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
+        try? signature.write(to: Config.signaturePath, atomically: true, encoding: .utf8)
     }
 
     static func hex(_ c: Color) -> String {
@@ -73,6 +98,13 @@ final class Config: ObservableObject {
         if let d = kv["layout.divider_width"], let v = Double(d) { dividerWidth = CGFloat(v) }
         if let f = kv["theme.font_size"], let v = Double(f) { fontSize = CGFloat(v) }
         if let den = kv["layout.density"] { compact = den == "compact" }
+        if let b = kv["mail.mark_read_on_open"] { markReadOnOpen = (b == "true") }
+        if let b = kv["mail.notify_on_arrival"] { notifyOnArrival = (b == "true") }
+        if let b = kv["mail.dark_email"] { darkEmail = (b == "true") }
+        if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
+        if let b = kv["sync.idle"] { syncIdle = (b == "true") }
+        if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
+        signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
     }
 
     private func startWatching() {

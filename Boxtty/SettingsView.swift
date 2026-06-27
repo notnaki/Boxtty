@@ -10,57 +10,130 @@ struct SettingsView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("settings").font(Theme.mono(15, .semibold)).foregroundStyle(Theme.text)
-            row("theme") {
-                Picker("", selection: $config.mode) {
-                    Text("system").tag(Config.Mode.system); Text("light").tag(Config.Mode.light); Text("dark").tag(Config.Mode.dark)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
+        VStack(spacing: 0) {
+            HStack {
+                Text("settings").font(Theme.mono(15, .semibold)).foregroundStyle(Theme.text)
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
             }
-            row("accent") {
-                HStack(spacing: 8) {
-                    ForEach(presets, id: \.0) { name, color in
-                        Button { config.accent = color } label: {
-                            Circle().fill(color).frame(width: 18, height: 18)
-                                .overlay(Circle().stroke(Theme.text, lineWidth: sameColor(color) ? 2 : 0))
-                        }.buttonStyle(.plain).help(name)
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            Divider().overlay(Theme.lineSoft)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    section("appearance") {
+                        row("theme") {
+                            Picker("", selection: $config.mode) {
+                                Text("system").tag(Config.Mode.system); Text("light").tag(Config.Mode.light); Text("dark").tag(Config.Mode.dark)
+                            }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
+                        }
+                        row("accent") {
+                            HStack(spacing: 8) {
+                                ForEach(presets, id: \.0) { name, color in
+                                    Button { config.accent = color } label: {
+                                        Circle().fill(color).frame(width: 18, height: 18)
+                                            .overlay(Circle().stroke(Theme.text, lineWidth: sameColor(color) ? 2 : 0))
+                                    }.buttonStyle(.plain).help(name)
+                                }
+                            }
+                        }
+                        row("density") {
+                            Picker("", selection: $config.compact) { Text("comfortable").tag(false); Text("compact").tag(true) }
+                                .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+                        }
+                        row("radius") {
+                            HStack(spacing: 10) {
+                                Slider(value: $config.radius, in: 0...20).frame(width: 180).tint(config.accent)
+                                Text("\(Int(config.radius))").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+
+                    section("mail") {
+                        toggleRow("mark read on open", $config.markReadOnOpen, "open a message and it's marked read")
+                        toggleRow("notify on new mail", $config.notifyOnArrival, "desktop notification when mail arrives and boxtty is in the background")
+                        toggleRow("dark email", $config.darkEmail, "blend HTML mail into the dark UI (off = white paper card)")
+                    }
+
+                    section("compose") {
+                        row("undo send") {
+                            HStack(spacing: 10) {
+                                Slider(value: Binding(get: { Double(config.undoSendSeconds) }, set: { config.undoSendSeconds = Int($0) }), in: 0...30, step: 1)
+                                    .frame(width: 180).tint(config.accent)
+                                Text(config.undoSendSeconds == 0 ? "off" : "\(config.undoSendSeconds)s").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("signature").font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                            TextEditor(text: $config.signature)
+                                .font(Theme.mono(12)).foregroundStyle(Theme.body).scrollContentBackground(.hidden)
+                                .frame(height: 70).padding(8)
+                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.lineSoft, lineWidth: 1))
+                        }
+                    }
+
+                    section("sync") {
+                        toggleRow("instant push (IMAP IDLE)", $config.syncIdle, "new mail appears instantly; off = poll only")
+                        row("poll every") {
+                            HStack(spacing: 10) {
+                                Slider(value: Binding(get: { Double(config.pollSeconds) }, set: { config.pollSeconds = Int($0) }), in: 10...120, step: 5)
+                                    .frame(width: 180).tint(config.accent)
+                                Text("\(config.pollSeconds)s").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+
+                    Divider().overlay(Theme.lineSoft)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("config file").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
+                        Text("~/.config/boxtty/config.toml").font(Theme.mono(11)).foregroundStyle(Theme.body).textSelection(.enabled)
+                        Text("edits apply live — no relaunch.").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
                     }
                 }
+                .padding(24)
             }
-            row("density") {
-                Picker("", selection: $config.compact) { Text("comfortable").tag(false); Text("compact").tag(true) }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 220)
-            }
-            row("radius") {
-                HStack(spacing: 10) {
-                    Slider(value: $config.radius, in: 0...20).frame(width: 180).tint(config.accent)
-                    Text("\(Int(config.radius))").font(Theme.mono(11)).foregroundStyle(Theme.muted)
-                }
-            }
+
             Divider().overlay(Theme.lineSoft)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("config file").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
-                Text("~/.config/boxtty/config.toml").font(Theme.mono(11)).foregroundStyle(Theme.body).textSelection(.enabled)
-                Text("edits apply live — no relaunch.").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
-            }
             HStack {
                 Spacer()
                 Button("done") { dismiss() }.buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal, 24).padding(.vertical, 14)
         }
-        .padding(24).frame(width: 440).background(Theme.surface)
+        .frame(width: 460, height: 620).background(Theme.surface)
         .onDisappear { config.save() }
     }
 
     private func sameColor(_ c: Color) -> Bool {
         NSColor(c).usingColorSpace(.sRGB)?.description == NSColor(config.accent).usingColorSpace(.sRGB)?.description
     }
+
+    @ViewBuilder
+    private func section<T: View>(_ title: String, @ViewBuilder content: () -> T) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title.uppercased()).font(Theme.label()).tracking(1.2).foregroundStyle(Theme.faint)
+            content()
+        }
+    }
+
     @ViewBuilder
     private func row<T: View>(_ label: String, @ViewBuilder content: () -> T) -> some View {
         HStack(alignment: .center, spacing: 14) {
-            Text(label).font(Theme.mono(12)).foregroundStyle(Theme.muted).frame(width: 70, alignment: .leading)
+            Text(label).font(Theme.mono(12)).foregroundStyle(Theme.muted).frame(width: 90, alignment: .leading)
             content()
             Spacer(minLength: 0)
+        }
+    }
+
+    private func toggleRow(_ label: String, _ binding: Binding<Bool>, _ help: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(Theme.mono(12)).foregroundStyle(Theme.body)
+                Text(help).font(Theme.mono(10)).foregroundStyle(Theme.faint)
+            }
+            Spacer(minLength: 0)
+            Toggle("", isOn: binding).labelsHidden().toggleStyle(.switch).tint(config.accent)
         }
     }
 }

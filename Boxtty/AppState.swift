@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UserNotifications
 
 @MainActor
 final class AppState: ObservableObject {
@@ -27,6 +28,9 @@ final class AppState: ObservableObject {
 
     @Published var toast: Toast?
     private var undoSnapshot: [MailThread]?
+    private var pendingSend: Task<Void, Never>?
+    private var pendingSendThreadId: Int?
+    private var notifiedBaseline = false
     struct Toast: Equatable { let text: String; let undoable: Bool }
 
     // ── persistence ───────────────────────────────────────────────────────
@@ -135,6 +139,7 @@ final class AppState: ObservableObject {
             }
             let liveIds = Set(merged.map(\.id))
             bodies = bodies.filter { liveIds.contains($0.key) }
+            notifyArrivals(merged)
             threads = merged
             exhausted.removeAll()   // fresh full load — older pages may exist again
             if isConnected {
@@ -159,6 +164,17 @@ final class AppState: ObservableObject {
             } catch {
                 toast = Toast(text: "download failed: \(error)", undoable: false)
             }
+        }
+    }
+    private func notifyArrivals(_ merged: [MailThread]) {
+        defer { if isConnected { notifiedBaseline = true } }
+        guard isConnected, notifiedBaseline, configRef?.notifyOnArrival ?? true, !NSApp.isActive else { return }
+        let oldGids = Set(threads.compactMap(\.gmailId))
+        let arrived = merged.filter { t in t.unread && Folder.inbox.contains(t) && (t.gmailId.map { !oldGids.contains($0) } ?? false) }
+        for t in arrived.prefix(5) {
+            let c = UNMutableNotificationContent()
+            c.title = t.sender; c.subtitle = t.subject; c.body = t.snippet; c.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: t.gmailId ?? UUID().uuidString, content: c, trigger: nil))
         }
     }
     func loadBodies(_ thread: MailThread) {
@@ -187,7 +203,8 @@ final class AppState: ObservableObject {
     private var pollTimer: Timer?
     private func startPolling() {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+        let interval = TimeInterval(configRef?.pollSeconds ?? 20)
+        pollTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in if self?.isConnected == true { self?.reload() } }
         }
     }
@@ -272,7 +289,8 @@ final class AppState: ObservableObject {
         let email = (try? await GmailAuth.userEmail()) ?? "gmail"
         accounts = [Account(id: 1, email: email, provider: .gmail)]
         useSource(GmailSource(accountEmail: email)); startPolling()
-        startIdle(email: email)   // instant push; the poll stays as a backstop
+        if configRef?.syncIdle ?? true { startIdle(email: email) }   // instant push; the poll stays as a backstop
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         toast = Toast(text: "connected \(email)", undoable: false)
     }
     private func startIdle(email: String) {
@@ -337,7 +355,7 @@ final class AppState: ObservableObject {
 
     private func markReadAndLoad(_ id: Int) {
         guard let i = index(id) else { return }
-        if threads[i].unread {
+        if threads[i].unread, configRef?.markReadOnOpen ?? true {
             threads[i].unread = false
             if Folder.inbox.contains(threads[i]) { adjustInboxUnread(-1) }
             remote(id) { try await self.source.setRead($0, true) }
@@ -468,6 +486,12 @@ final class AppState: ObservableObject {
     func snoozeSelected() { bulk({ $0.snoozedUntil = self.tomorrow }, "snoozed") }
 
     func undo() {
+        if let ps = pendingSend {
+            ps.cancel(); pendingSend = nil
+            if let tid = pendingSendThreadId { threads.removeAll { $0.id == tid } }
+            pendingSendThreadId = nil; toast = nil
+            return
+        }
         guard let snap = undoSnapshot else { toast = nil; return }
         let curById = Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         threads = snap
@@ -495,18 +519,22 @@ final class AppState: ObservableObject {
         var inReplyTo: String? = nil; var references: String? = nil; var threadGmailId: String? = nil
     }
     @Published var composeSeed = ComposeSeed()
-    func compose() { composeSeed = ComposeSeed(); composeOpen = true }
+    private func composePrefix() -> String {
+        let s = configRef?.signature ?? ""
+        return s.isEmpty ? "\n\n" : "\n\n-- \n\(s)\n\n"
+    }
+    func compose() { composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
     func reply(_ t: MailThread) {
         let latest = bodies[t.id]?.last
         let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
         let parentId = latest?.rfcMessageId ?? t.lastMessageId
         let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
-        composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: "\n\n" + quote(t),
-                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)
+        composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: composePrefix() + quote(t),
+                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)  // sig+quote
         composeOpen = true
     }
     func forward(_ t: MailThread) {
-        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: "\n\n" + quote(t))
+        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix() + quote(t))
         composeOpen = true
     }
     private func prefixed(_ s: String, _ p: String) -> String { s.lowercased().hasPrefix(p) ? s : "\(p) \(s)" }
@@ -525,9 +553,11 @@ final class AppState: ObservableObject {
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let isReply = threadGmailId != nil
         let isReal = isConnected
+        var optimisticId: Int?
         if !isReply {
             // fresh compose: show an optimistic outbound thread immediately
             let id = (threads.map(\.id).max() ?? 100) + 1
+            optimisticId = id
             let t = MailThread(id: id, accountId: scopeAccountId,
                 sender: recipient.isEmpty ? "(no recipient)" : recipient,
                 subject: subject.isEmpty ? "(no subject)" : subject,
@@ -535,18 +565,27 @@ final class AppState: ObservableObject {
                 date: Date(), unread: false, starred: false, messageCount: 1, outbound: true)
             threads.insert(t, at: 0)
         }
-        Task {
+        let deliver: @MainActor () async -> Void = { [weak self] in
+            guard let self else { return }
+            self.pendingSend = nil; self.pendingSendThreadId = nil
             do {
-                try await source.send(msg)
-                if isReal {
-                    toast = Toast(text: "sent to \(recipient)", undoable: false)
-                    if isReply { reload() }   // pull the appended reply back into its thread
-                }
-            } catch {
-                toast = Toast(text: "send failed: \(error)", undoable: false)
-            }
+                try await self.source.send(msg)
+                if isReal { self.toast = Toast(text: "sent to \(recipient)", undoable: false); if isReply { self.reload() } }
+                else { self.toast = Toast(text: "message sent", undoable: false) }
+            } catch { self.toast = Toast(text: "send failed: \(error)", undoable: false) }
         }
-        if !isReal { toast = Toast(text: "message sent", undoable: false) }
+        let delay = isReal ? (configRef?.undoSendSeconds ?? 0) : 0
+        if delay > 0 {
+            pendingSendThreadId = optimisticId
+            toast = Toast(text: "sending — undo?", undoable: true)
+            pendingSend = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+                if Task.isCancelled { return }
+                await deliver()
+            }
+        } else {
+            Task { await deliver() }
+        }
     }
     func saveDraft(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
                    inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
