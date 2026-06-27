@@ -382,8 +382,16 @@ final class AppState: ObservableObject {
             date: Date(), unread: false, starred: false, messageCount: 1, outbound: true)
         threads.insert(t, at: 0)
         let cap = (to, subject, body)
-        Task { try? await source.send(to: cap.0, subject: cap.1, body: cap.2) }
-        toast = Toast(text: "message sent", undoable: false)
+        let isReal = isConnected
+        Task {
+            do {
+                try await source.send(to: cap.0, subject: cap.1, body: cap.2)
+                if isReal { toast = Toast(text: "sent to \(cap.0)", undoable: false) }
+            } catch {
+                toast = Toast(text: "send failed: \(error)", undoable: false)
+            }
+        }
+        if !isReal { toast = Toast(text: "message sent", undoable: false) }
     }
     private var scopeAccountId: Int {
         if case .account(let id) = scope { return id }

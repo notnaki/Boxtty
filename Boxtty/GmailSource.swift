@@ -81,7 +81,8 @@ struct GmailSource: MailSource {
                 from: Self.displayName(from), fromEmail: Self.email(from),
                 to: [Self.displayName(header("to"))].filter { !$0.isEmpty },
                 date: Self.date(m.internalDate),
-                bodyText: Self.plainText(m.payload) ?? (m.snippet ?? "").decodingHTMLEntities)
+                bodyText: Self.plainText(m.payload) ?? (m.snippet ?? "").decodingHTMLEntities,
+                html: Self.htmlPart(m.payload))
         }
     }
 
@@ -94,7 +95,15 @@ struct GmailSource: MailSource {
     }
 
     func send(to: String, subject: String, body: String) async throws {
-        let raw = "To: \(to)\r\nSubject: \(subject)\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n\(body)"
+        let raw = [
+            "MIME-Version: 1.0",
+            "To: \(to)",
+            "Subject: \(subject)",
+            "Content-Type: text/plain; charset=UTF-8",
+            "Content-Transfer-Encoding: 8bit",
+            "",
+            body,
+        ].joined(separator: "\r\n")
         let encoded = Data(raw.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         _ = try await request("messages/send", method: "POST", json: ["raw": encoded])
@@ -125,6 +134,12 @@ struct GmailSource: MailSource {
         if payload.mimeType == "text/html", let d = payload.body?.data, let s = decode(d) {
             return s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression).decodingHTMLEntities
         }
+        return nil
+    }
+    private static func htmlPart(_ payload: GPayload?) -> String? {
+        guard let payload else { return nil }
+        if payload.mimeType == "text/html", let d = payload.body?.data, let s = decode(d) { return s }
+        for part in payload.parts ?? [] { if let s = htmlPart(part) { return s } }
         return nil
     }
     private static func decode(_ b64url: String) -> String? {

@@ -79,6 +79,7 @@ struct ThreadDetailView: View {
 private struct MessageBlock: View {
     let message: Message
     @State private var expanded: Bool
+    @State private var webHeight: CGFloat = 60
     init(message: Message, startExpanded: Bool = true) { self.message = message; _expanded = State(initialValue: startExpanded) }
     private var preview: String { message.bodyText.split(separator: "\n").first.map(String.init) ?? "" }
 
@@ -105,8 +106,14 @@ private struct MessageBlock: View {
             }
             .buttonStyle(.plain)
             if expanded {
-                Text(message.bodyText).font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(5)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                if let html = message.html, !html.isEmpty {
+                    MailWebView(html: html, height: $webHeight)
+                        .frame(height: webHeight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(message.bodyText).font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(5)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .padding(.horizontal, 28).padding(.vertical, expanded ? 18 : 11)

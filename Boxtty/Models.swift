@@ -64,6 +64,7 @@ struct Message: Identifiable, Hashable {
     var to: [String]
     var date: Date
     var bodyText: String
+    var html: String? = nil   // rendered in a WebView when present
 }
 
 enum MailboxScope: Hashable {

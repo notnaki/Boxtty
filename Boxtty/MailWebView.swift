@@ -1,0 +1,66 @@
+import SwiftUI
+import WebKit
+
+/// Renders a message's HTML body (images, links, formatting) in a transparent,
+/// self-sizing WKWebView. Links open in the default browser; the view reports
+/// its content height so SwiftUI lays it out inline in the reading pane.
+struct MailWebView: NSViewRepresentable {
+    let html: String
+    @Binding var height: CGFloat
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        web.navigationDelegate = context.coordinator
+        web.setValue(false, forKey: "drawsBackground")   // transparent over the canvas
+        web.loadHTMLString(Self.wrap(html), baseURL: nil)
+        return web
+    }
+
+    func updateNSView(_ web: WKWebView, context: Context) {
+        if context.coordinator.lastHTML != html {
+            context.coordinator.lastHTML = html
+            web.loadHTMLString(Self.wrap(html), baseURL: nil)
+        }
+    }
+
+    static func wrap(_ html: String) -> String {
+        """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          html,body{margin:0;padding:0;background:transparent;
+            font:13px/1.5 -apple-system,system-ui,"Helvetica Neue",sans-serif;
+            color:#1a1e24;word-wrap:break-word;overflow-wrap:break-word;-webkit-text-size-adjust:100%;}
+          @media (prefers-color-scheme: dark){body{color:#ebeff4;}}
+          img{max-width:100% !important;height:auto;}
+          a{color:#2F5BF1;}
+          table{max-width:100% !important;}
+          blockquote{border-left:2px solid rgba(128,128,128,.35);margin:0 0 0 2px;padding-left:12px;}
+          pre{white-space:pre-wrap;}
+        </style></head><body>\(html)</body></html>
+        """
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let parent: MailWebView
+        var lastHTML: String
+        init(_ p: MailWebView) { parent = p; lastHTML = p.html }
+
+        func webView(_ web: WKWebView, didFinish nav: WKNavigation!) {
+            web.evaluateJavaScript("document.body.scrollHeight") { result, _ in
+                let h = (result as? CGFloat) ?? CGFloat((result as? Double) ?? (result as? Int).map(Double.init) ?? 40)
+                DispatchQueue.main.async { self.parent.height = max(20, h) }
+            }
+        }
+        func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if action.navigationType == .linkActivated, let url = action.request.url {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+    }
+}
