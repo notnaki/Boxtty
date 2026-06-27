@@ -21,6 +21,11 @@ struct ThreadListView: View {
                             ThreadRow(thread: thread)
                             Divider().overlay(Theme.lineSoft).padding(.leading, 30)
                         }
+                        // scrolled to the bottom ⇒ page in older mail
+                        Color.clear.frame(height: 1).onAppear { state.loadMore() }
+                        if state.loadingMore {
+                            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 10)
+                        }
                     }
                 }
                 .padding(.top, 4)

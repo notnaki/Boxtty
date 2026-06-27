@@ -167,6 +167,11 @@ enum SelfCheck {
         let plain = GmailSource.buildRFC822(Outgoing(to: "x@y.com", subject: "s", body: "hi"), from: "me@x.com")
         check(!plain.contains("multipart"), "compose: no htmlBody -> stays text/plain")
 
+        // ── pagination: per-folder Gmail query ──
+        check(Folder.inbox.gmailQuery == "in:inbox", "page: inbox -> in:inbox")
+        check(Folder.starred.gmailQuery == "is:starred", "page: starred -> is:starred")
+        check(Folder.snoozed.gmailQuery == nil, "page: snoozed has no server query")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

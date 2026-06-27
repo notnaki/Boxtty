@@ -93,6 +93,20 @@ enum MailboxScope: Hashable {
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
 
+extension Folder {
+    /// Gmail search query for paging older mail in this view (nil ⇒ local-only, no server paging).
+    var gmailQuery: String? {
+        switch self {
+        case .inbox:   return "in:inbox"
+        case .sent:    return "in:sent"
+        case .drafts:  return "in:drafts"
+        case .trash:   return "in:trash"
+        case .starred: return "is:starred"
+        case .snoozed: return nil
+        }
+    }
+}
+
 func humanSize(_ bytes: Int) -> String {
     let kb = 1024, mb = kb * 1024, gb = mb * 1024
     if bytes >= gb { return String(format: "%.1f GB", Double(bytes) / Double(gb)) }

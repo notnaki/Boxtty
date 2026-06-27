@@ -4,7 +4,10 @@ struct SidebarView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
 
-    private func count(_ f: Folder) -> Int { state.threads.filter { f.contains($0) && $0.unread }.count }
+    private func count(_ f: Folder) -> Int {
+        if f == .inbox { return state.inboxUnread }
+        return state.threads.filter { f.contains($0) && $0.unread }.count
+    }
 
     var body: some View {
         ScrollView {

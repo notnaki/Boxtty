@@ -61,7 +61,7 @@ final class AppState: ObservableObject {
     func refreshBadge() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.updateDockBadge() } }
     private func updateDockBadge() {
         guard persistenceEnabled else { return }
-        let n = threads.filter { Folder.inbox.contains($0) && $0.unread }.count
+        let n = inboxUnread
         let tile = NSApp.dockTile
         tile.badgeLabel = n > 0 ? String(n) : nil
         tile.display()
@@ -76,7 +76,18 @@ final class AppState: ObservableObject {
     private var pendingGids = Set<String>()   // gmailIds with an in-flight optimistic mutation
     private var reloading = false
     private var reloadPending = false
-    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; reload() }
+    @Published var loadingMore = false
+    @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
+    private var exhausted = Set<Folder>()     // folders with no more older pages on the server
+    /// Inbox unread: server label stats when connected, else a count of loaded threads.
+    var inboxUnread: Int {
+        if isConnected, let s = serverInboxUnread { return s }
+        return threads.filter { Folder.inbox.contains($0) && $0.unread }.count
+    }
+    private func adjustInboxUnread(_ delta: Int) {
+        if let u = serverInboxUnread { serverInboxUnread = max(0, u + delta) }
+    }
+    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; exhausted.removeAll(); serverInboxUnread = nil; reload() }
     private func clearExpiredSnoozes() {
         let now = Date()
         for i in threads.indices { if let s = threads[i].snoozedUntil, s <= now { threads[i].snoozedUntil = nil } }
@@ -125,7 +136,11 @@ final class AppState: ObservableObject {
             let liveIds = Set(merged.map(\.id))
             bodies = bodies.filter { liveIds.contains($0.key) }
             threads = merged
-            if isConnected { lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId }
+            exhausted.removeAll()   // fresh full load — older pages may exist again
+            if isConnected {
+                lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
+                serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
+            }
         }
     }
     func saveAttachment(_ att: MailAttachment, from message: Message) {
@@ -149,6 +164,19 @@ final class AppState: ObservableObject {
     func loadBodies(_ thread: MailThread) {
         if bodies[thread.id] != nil { return }
         Task { if let msgs = try? await source.messages(for: thread) { bodies[thread.id] = msgs } }
+    }
+    func loadMore() {
+        guard isConnected, !loadingMore, !exhausted.contains(folder), let q = folder.gmailQuery else { return }
+        guard let oldest = visibleThreads.last?.date else { return }
+        loadingMore = true
+        Task {
+            defer { loadingMore = false }
+            let older = (try? await source.loadOlder(query: q, beforeEpoch: Int(oldest.timeIntervalSince1970), max: 50)) ?? []
+            let known = Set(threads.compactMap(\.gmailId))
+            let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
+            if fresh.isEmpty { exhausted.insert(folder); return }
+            threads.append(contentsOf: fresh)
+        }
     }
     private func remote(_ id: Int, _ op: @escaping (String) async throws -> Void) {
         guard let gid = threads.first(where: { $0.id == id })?.gmailId else { return }
@@ -309,7 +337,11 @@ final class AppState: ObservableObject {
 
     private func markReadAndLoad(_ id: Int) {
         guard let i = index(id) else { return }
-        if threads[i].unread { threads[i].unread = false; remote(id) { try await self.source.setRead($0, true) } }
+        if threads[i].unread {
+            threads[i].unread = false
+            if Folder.inbox.contains(threads[i]) { adjustInboxUnread(-1) }
+            remote(id) { try await self.source.setRead($0, true) }
+        }
         loadBodies(threads[i])
     }
     func open(_ id: Int) {
@@ -361,6 +393,7 @@ final class AppState: ObservableObject {
     func toggleRead(_ id: Int) {
         guard let i = index(id) else { return }
         threads[i].unread.toggle(); let read = !threads[i].unread
+        if Folder.inbox.contains(threads[i]) { adjustInboxUnread(read ? -1 : +1) }
         remote(id) { try await self.source.setRead($0, read) }
     }
     func archive(_ id: Int) {

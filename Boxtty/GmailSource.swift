@@ -70,6 +70,30 @@ struct GmailSource: MailSource {
         return out.sorted { $0.date > $1.date }
     }
 
+    /// Page older threads for a view via a timestamp cursor (Caelis approach): threads.list?q=<view> before:<epoch>.
+    func loadOlder(query: String, beforeEpoch: Int, max: Int) async throws -> [MailThread] {
+        let raw = "\(query) before:\(beforeEpoch)"
+        let q = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+        guard let data = try? await request("threads?q=\(q)&maxResults=\(max)"),
+              let list = try? JSONDecoder().decode(ThreadList.self, from: data) else { return [] }
+        let ids = (list.threads ?? []).map(\.id)
+        if ids.isEmpty { return [] }
+        if let s = try? await batchSummaries(ids) { return s }
+        var out: [MailThread] = []
+        await withTaskGroup(of: MailThread?.self) { g in
+            for id in ids { g.addTask { try? await self.summary(id) } }
+            for await t in g { if let t { out.append(t) } }
+        }
+        return out
+    }
+
+    /// Authoritative inbox unread, from Gmail label stats — independent of how many threads are loaded.
+    func inboxUnreadCount() async throws -> Int? {
+        guard let data = try? await request("labels/INBOX") else { return nil }
+        struct L: Decodable { let threadsUnread: Int? }
+        return (try? JSONDecoder().decode(L.self, from: data))?.threadsUnread
+    }
+
     private func summary(_ gid: String) async throws -> MailThread {
         let data = try await request("threads/\(gid)?\(Self.metaQuery)")
         let gt = try JSONDecoder().decode(GThread.self, from: data)
