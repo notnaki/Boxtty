@@ -77,7 +77,7 @@ struct GmailSource: MailSource {
             let headers = m.payload?.headers ?? []
             func header(_ n: String) -> String { headers.first { $0.name.lowercased() == n }?.value ?? "" }
             let from = header("from")
-            return Message(id: thread.id * 100 + i, threadId: thread.id,
+            return Message(id: thread.id &* 100 &+ i, threadId: thread.id,   // &ops: gmail ids are huge, avoid overflow
                 from: Self.displayName(from), fromEmail: Self.email(from),
                 to: [Self.displayName(header("to"))].filter { !$0.isEmpty },
                 date: Self.date(m.internalDate),
