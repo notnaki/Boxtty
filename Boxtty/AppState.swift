@@ -72,11 +72,16 @@ final class AppState: ObservableObject {
     @Published var loading = false
     @Published var bodies: [Int: [Message]] = [:]
 
-    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); reload() }
+    private var lastHistoryId: String?
+    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; reload() }
     func reload() {
         loading = true
         Task {
             defer { loading = false }
+            // cheap path: ask Gmail whether anything changed before refetching everything
+            if isConnected, let h = lastHistoryId, let res = try? await source.changesSince(h) {
+                if !res.changed { if let nh = res.newHistoryId { lastHistoryId = nh }; return }
+            }
             guard let fresh = try? await source.loadThreads() else { return }
             let now = Date()
             let snoozed = threads.reduce(into: [String: Date]()) { d, t in
@@ -95,6 +100,7 @@ final class AppState: ObservableObject {
             let liveIds = Set(merged.map(\.id))
             bodies = bodies.filter { liveIds.contains($0.key) }
             threads = merged
+            if isConnected { lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId }
         }
     }
     func loadBodies(_ thread: MailThread) {

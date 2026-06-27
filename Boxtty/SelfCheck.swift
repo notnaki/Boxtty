@@ -137,6 +137,13 @@ enum SelfCheck {
         check(GmailSource.folderFromLabels(["SPAM", "INBOX"]) == "spam", "folders: SPAM wins over INBOX")
         check(GmailSource.folderFromLabels(["CATEGORY_PERSONAL"]) == "archive", "folders: no system label -> archive")
 
+        // ── T2: incremental sync — history.list change detection ──
+        let noChange = "{\"historyId\":\"555\"}".data(using: .utf8)!
+        let changed = "{\"history\":[{\"id\":\"1\"}],\"historyId\":\"556\"}".data(using: .utf8)!
+        check(GmailSource.historyChanged(noChange).changed == false, "history: no records -> not changed")
+        check(GmailSource.historyChanged(noChange).newHistoryId == "555", "history: cursor advanced on no-change")
+        check(GmailSource.historyChanged(changed).changed == true, "history: records present -> changed")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

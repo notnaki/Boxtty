@@ -200,6 +200,37 @@ struct GmailSource: MailSource {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }
 
+    func currentHistoryId() async throws -> String? {
+        let data = try await request("profile")
+        struct P: Decodable { let historyId: String? }
+        return (try? JSONDecoder().decode(P.self, from: data))?.historyId
+    }
+
+    /// Cheap poll: has anything changed since `historyId`? Falls back to a full sync on
+    /// a 404 (cursor expired). We only need *whether* there are changes, not the deltas —
+    /// any change triggers a normal loadThreads, which is already a single batch request.
+    func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?) {
+        func attempt(_ token: String) async throws -> (Data, Int) {
+            var req = URLRequest(url: URL(string: base + "history?startHistoryId=\(historyId)")!)
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (d, r) = try await URLSession.shared.data(for: req)
+            return (d, (r as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        var token = try await GmailAuth.accessToken()
+        var (data, status) = try await attempt(token)
+        if status == 401 { token = try await GmailAuth.accessToken(forceRefresh: true); (data, status) = try await attempt(token) }
+        if status == 404 { return (true, nil) }                 // cursor too old ⇒ force full resync
+        guard (200..<300).contains(status) else { throw AuthError.token("gmail history \(status)") }
+        return Self.historyChanged(data)
+    }
+
+    /// Parse a Gmail history.list response: changed == any history records present.
+    static func historyChanged(_ data: Data) -> (changed: Bool, newHistoryId: String?) {
+        struct Resp: Decodable { let history: [Rec]?; let historyId: String?; struct Rec: Decodable {} }
+        guard let r = try? JSONDecoder().decode(Resp.self, from: data) else { return (true, nil) }
+        return (!(r.history?.isEmpty ?? true), r.historyId)
+    }
+
     func send(_ msg: Outgoing) async throws {
         let raw = Self.buildRFC822(msg, from: msg.from.isEmpty ? accountEmail : msg.from)
         let encoded = Data(raw.utf8).base64URLString
