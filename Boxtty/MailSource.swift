@@ -22,7 +22,9 @@ protocol MailSource: Sendable {
     func setRead(_ gmailId: String, _ read: Bool) async throws
     func setStarred(_ gmailId: String, _ starred: Bool) async throws
     func archive(_ gmailId: String) async throws
+    func unarchive(_ gmailId: String) async throws
     func trash(_ gmailId: String) async throws
+    func untrash(_ gmailId: String) async throws
     func send(_ msg: Outgoing) async throws
 }
 
@@ -33,6 +35,8 @@ struct MockMailSource: MailSource {
     func setRead(_ gmailId: String, _ read: Bool) async {}
     func setStarred(_ gmailId: String, _ starred: Bool) async {}
     func archive(_ gmailId: String) async {}
+    func unarchive(_ gmailId: String) async {}
     func trash(_ gmailId: String) async {}
+    func untrash(_ gmailId: String) async {}
     func send(_ msg: Outgoing) async {}
 }

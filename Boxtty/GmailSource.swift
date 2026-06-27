@@ -42,26 +42,104 @@ struct GmailSource: MailSource {
     private struct GHeader: Decodable { let name: String; let value: String }
     private struct GBody: Decodable { let data: String? }
 
+    // metadata fields we need for a thread summary
+    private static let metaQuery = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=To&metadataHeaders=Reply-To&metadataHeaders=Message-ID&metadataHeaders=References"
+
     func loadThreads() async throws -> [MailThread] {
-        var ids = Set<String>()
+        var ids: [String] = []      // ordered + de-duped across the folders
+        var seen = Set<String>()
         for q in ["INBOX&maxResults=30", "SENT&maxResults=15", "DRAFT&maxResults=15"] {
             if let data = try? await request("threads?labelIds=\(q)"),
                let list = try? JSONDecoder().decode(ThreadList.self, from: data) {
-                (list.threads ?? []).forEach { ids.insert($0.id) }
+                for ref in list.threads ?? [] where seen.insert(ref.id).inserted { ids.append(ref.id) }
             }
         }
         var out: [MailThread] = []
-        try await withThrowingTaskGroup(of: MailThread?.self) { group in
-            for id in ids { group.addTask { try? await self.summary(id) } }
-            for try await t in group { if let t { out.append(t) } }
+        // ONE batch request per 100 threads instead of one GET each (the old N+1, ~60 round-trips).
+        for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0+100, ids.count)]) }) {
+            if let summaries = try? await batchSummaries(chunk) {
+                out.append(contentsOf: summaries)
+            } else {
+                // fallback: per-thread, in parallel, if the batch endpoint misbehaves
+                await withTaskGroup(of: MailThread?.self) { group in
+                    for id in chunk { group.addTask { try? await self.summary(id) } }
+                    for await t in group { if let t { out.append(t) } }
+                }
+            }
         }
         return out.sorted { $0.date > $1.date }
     }
 
     private func summary(_ gid: String) async throws -> MailThread {
-        let h = "metadataHeaders"
-        let data = try await request("threads/\(gid)?format=metadata&\(h)=From&\(h)=Subject&\(h)=Date&\(h)=To&\(h)=Reply-To&\(h)=Message-ID&\(h)=References")
+        let data = try await request("threads/\(gid)?\(Self.metaQuery)")
         let gt = try JSONDecoder().decode(GThread.self, from: data)
+        return threadSummary(gt, gid: gid)
+    }
+
+    /// Fetch many thread summaries in a single Gmail batch request (multipart/mixed).
+    private func batchSummaries(_ gids: [String]) async throws -> [MailThread] {
+        guard !gids.isEmpty else { return [] }
+        let boundary = "batch_boxtty"
+        var body = ""
+        for gid in gids {
+            body += "--\(boundary)\r\n"
+            body += "Content-Type: application/http\r\n\r\n"
+            body += "GET /gmail/v1/users/me/threads/\(gid)?\(Self.metaQuery)\r\n\r\n"
+        }
+        body += "--\(boundary)--\r\n"
+
+        func attempt(_ token: String) async throws -> (Data, String?, Int) {
+            var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/batch/gmail/v1")!)
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("multipart/mixed; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body.data(using: .utf8)
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let http = resp as? HTTPURLResponse
+            return (data, http?.value(forHTTPHeaderField: "Content-Type"), http?.statusCode ?? 0)
+        }
+        var token = try await GmailAuth.accessToken()
+        var (data, ctype, status) = try await attempt(token)
+        if status == 401 { token = try await GmailAuth.accessToken(forceRefresh: true); (data, ctype, status) = try await attempt(token) }
+        guard (200..<300).contains(status) else { throw AuthError.token("gmail batch \(status)") }
+        guard let respBoundary = Self.boundary(fromContentType: ctype),
+              let text = String(data: data, encoding: .utf8) else { throw AuthError.token("gmail batch: no boundary") }
+
+        var out: [MailThread] = []
+        for json in Self.multipartJSONBodies(text, boundary: respBoundary) {
+            if let d = json.data(using: .utf8), let gt = try? JSONDecoder().decode(GThread.self, from: d) {
+                out.append(threadSummary(gt, gid: gt.id))
+            }
+        }
+        if out.isEmpty { throw AuthError.token("gmail batch: parsed nothing") }   // ⇒ caller falls back
+        return out
+    }
+
+    /// `multipart/mixed; boundary=batch_xyz` → `batch_xyz`
+    static func boundary(fromContentType ctype: String?) -> String? {
+        guard let ctype, let r = ctype.range(of: "boundary=") else { return nil }
+        var b = String(ctype[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+        if b.hasPrefix("\"") { b = String(b.dropFirst()) }
+        if b.hasSuffix("\"") { b = String(b.dropLast()) }
+        return b.isEmpty ? nil : b
+    }
+
+    /// Pull the JSON payload out of each part of a Gmail batch response. Each part is a
+    /// MIME header block, then an embedded HTTP response (status line + headers), then the body.
+    static func multipartJSONBodies(_ text: String, boundary: String) -> [String] {
+        var bodies: [String] = []
+        for part in text.components(separatedBy: "--\(boundary)") {
+            // two blank-line separators: end of MIME headers, then end of embedded HTTP headers
+            guard let r1 = part.range(of: "\r\n\r\n") else { continue }
+            let afterMime = part[r1.upperBound...]
+            guard let r2 = afterMime.range(of: "\r\n\r\n") else { continue }
+            let payload = afterMime[r2.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if payload.hasPrefix("{") { bodies.append(payload) }
+        }
+        return bodies
+    }
+
+    private func threadSummary(_ gt: GThread, gid: String) -> MailThread {
         let msgs = gt.messages
         let last = msgs.last
         let headers = last?.payload?.headers ?? []
@@ -111,7 +189,9 @@ struct GmailSource: MailSource {
     func setRead(_ gid: String, _ read: Bool) async throws { try await label(gid, read ? "removeLabelIds" : "addLabelIds", "UNREAD") }
     func setStarred(_ gid: String, _ s: Bool) async throws { try await label(gid, s ? "addLabelIds" : "removeLabelIds", "STARRED") }
     func archive(_ gid: String) async throws { try await label(gid, "removeLabelIds", "INBOX") }
+    func unarchive(_ gid: String) async throws { try await label(gid, "addLabelIds", "INBOX") }
     func trash(_ gid: String) async throws { _ = try await request("threads/\(gid)/trash", method: "POST", json: [:]) }
+    func untrash(_ gid: String) async throws { _ = try await request("threads/\(gid)/untrash", method: "POST", json: [:]) }
     private func label(_ gid: String, _ key: String, _ value: String) async throws {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }

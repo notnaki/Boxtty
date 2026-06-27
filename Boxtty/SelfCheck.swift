@@ -121,7 +121,15 @@ enum SelfCheck {
         let b64 = Data("a+b/c==".utf8).base64URLString
         check(!b64.contains("+") && !b64.contains("/") && !b64.contains("="), "send: base64url alphabet (no +/=)")
 
-        print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
+        // ── Gmail batch multipart parser (perf path: N+1 -> 1 request) ──
+        check(GmailSource.boundary(fromContentType: "multipart/mixed; boundary=batch_xyz") == "batch_xyz", "batch: boundary parsed")
+        check(GmailSource.boundary(fromContentType: "multipart/mixed; boundary=\"b_q\"") == "b_q", "batch: quoted boundary parsed")
+        let synthetic = "--bnd\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"id\":\"t1\",\"messages\":[]}\r\n--bnd\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"id\":\"t2\",\"messages\":[]}\r\n--bnd--\r\n"
+        let parsed = GmailSource.multipartJSONBodies(synthetic, boundary: "bnd")
+        check(parsed.count == 2, "batch: two JSON payloads recovered")
+        check(parsed.first?.contains("\"id\":\"t1\"") == true, "batch: first payload is the thread JSON")
+
+        print(failures == 0 ? "selfcheck: OK" : "selfcheck: \\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }
 }

@@ -38,6 +38,8 @@ final class AppState: ObservableObject {
     init(persisted: Bool = true) {
         persistenceEnabled = persisted
         if persisted, let saved = Self.loadThreads() { threads = saved }
+        let now = Date()
+        for i in threads.indices { if let s = threads[i].snoozedUntil, s <= now { threads[i].snoozedUntil = nil } }
         hydrated = true
         cursorId = visibleThreads.first?.id
         updateDockBadge()
@@ -76,13 +78,22 @@ final class AppState: ObservableObject {
         Task {
             defer { loading = false }
             guard let fresh = try? await source.loadThreads() else { return }
+            let now = Date()
             let snoozed = threads.reduce(into: [String: Date]()) { d, t in
-                if let g = t.gmailId, let s = t.snoozedUntil { d[g] = s }
+                if let g = t.gmailId, let s = t.snoozedUntil, s > now { d[g] = s }   // expired snoozes drop back to inbox
             }
+            let oldById = Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             var merged = fresh
             for i in merged.indices {
                 if let g = merged[i].gmailId, let s = snoozed[g] { merged[i].snoozedUntil = s }
             }
+            // drop cached bodies whose thread changed (new reply, etc.) or vanished — else reopening shows stale messages
+            for t in merged where bodies[t.id] != nil {
+                if let old = oldById[t.id], old.messageCount == t.messageCount, old.date == t.date { continue }
+                bodies[t.id] = nil
+            }
+            let liveIds = Set(merged.map(\.id))
+            bodies = bodies.filter { liveIds.contains($0.key) }
             threads = merged
         }
     }
@@ -310,6 +321,7 @@ final class AppState: ObservableObject {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
         threads[i].trashed = false; threads[i].archived = false
+        remote(id) { try await self.source.untrash($0) }
         toast = Toast(text: "restored to inbox", undoable: true)
     }
     func deleteForever(_ id: Int) {
@@ -324,17 +336,22 @@ final class AppState: ObservableObject {
     func toggleSelect(_ id: Int) { if selectedIds.contains(id) { selectedIds.remove(id) } else { selectedIds.insert(id) } }
     func selectAllVisible() { selectedIds = Set(visibleThreads.map(\.id)) }
     func clearSelection() { selectedIds.removeAll() }
-    private func bulk(_ op: (inout MailThread) -> Void, _ label: String) {
+    private func bulk(_ op: (inout MailThread) -> Void, remote remoteOp: ((String) async throws -> Void)? = nil, _ label: String) {
         guard hasSelection else { return }
         snapshot()
-        for id in selectedIds { if let i = index(id) { op(&threads[i]) } }
-        let n = selectedIds.count; clearSelection()
-        toast = Toast(text: "\(label) \(n)", undoable: true)
+        let ids = selectedIds
+        for id in ids { if let i = index(id) { op(&threads[i]) } }
+        if let remoteOp {
+            let gids = ids.compactMap { id in threads.first { $0.id == id }?.gmailId }
+            Task { for g in gids { try? await remoteOp(g) } }
+        }
+        clearSelection()
+        toast = Toast(text: "\(label) \(ids.count)", undoable: true)
     }
-    func archiveSelected() { bulk({ $0.archived = true }, "archived") }
-    func trashSelected()   { bulk({ $0.trashed = true },  "trashed") }
-    func starSelected()    { bulk({ $0.starred = true },  "starred") }
-    func readSelected()    { bulk({ $0.unread = false },  "marked read") }
+    func archiveSelected() { bulk({ $0.archived = true }, remote: { try await self.source.archive($0) },        "archived") }
+    func trashSelected()   { bulk({ $0.trashed = true },  remote: { try await self.source.trash($0) },          "trashed") }
+    func starSelected()    { bulk({ $0.starred = true },  remote: { try await self.source.setStarred($0, true) }, "starred") }
+    func readSelected()    { bulk({ $0.unread = false },  remote: { try await self.source.setRead($0, true) },    "marked read") }
 
     // ── snooze ────────────────────────────────────────────────────────────
     private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date() }
@@ -351,7 +368,26 @@ final class AppState: ObservableObject {
     }
     func snoozeSelected() { bulk({ $0.snoozedUntil = self.tomorrow }, "snoozed") }
 
-    func undo() { if let s = undoSnapshot { threads = s; undoSnapshot = nil }; toast = nil }
+    func undo() {
+        guard let snap = undoSnapshot else { toast = nil; return }
+        let curById = Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        threads = snap
+        undoSnapshot = nil
+        if isConnected {
+            // ponytail: re-sync the reverted threads to the server by diffing snapshot vs current.
+            // Small race if the original op is still in flight; add a per-thread op queue if it bites.
+            Task {
+                for t in snap {
+                    guard let gid = t.gmailId, let cur = curById[t.id], cur != t else { continue }
+                    if cur.archived != t.archived { try? await (t.archived ? source.archive(gid) : source.unarchive(gid)) }
+                    if cur.trashed  != t.trashed  { try? await (t.trashed  ? source.trash(gid)   : source.untrash(gid)) }
+                    if cur.starred  != t.starred  { try? await source.setStarred(gid, t.starred) }
+                    if cur.unread   != t.unread   { try? await source.setRead(gid, !t.unread) }
+                }
+            }
+        }
+        toast = nil
+    }
     func dismissToast() { toast = nil }
 
     // ── compose seam ──────────────────────────────────────────────────────
