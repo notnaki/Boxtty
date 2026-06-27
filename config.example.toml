@@ -1,0 +1,15 @@
+# boxtty-mac — config-as-source-of-truth (à la Vesta's vesta-* keys + Caelis's
+# config.toml). Copy to ~/.config/boxtty/config.toml. The app watches the file
+# and re-themes live — no relaunch. Every key has a sane default, so an empty /
+# missing config changes nothing. The single `accent` knob re-themes the whole UI.
+
+[theme]
+mode = "dark"                      # system | light | dark
+accent = "oklch(0.54 0.23 266)"   # brand blue. accepts oklch(L C H [/ a]) or #RRGGBB
+radius = 10                        # window + pane corner radius (px)
+font_size = 13                     # chrome base size (mono)
+
+[layout]
+density = "comfortable"            # comfortable | compact  (row padding 11 / 7)
+sidebar_width = 240                # 180–420
+divider_width = 8                  # split-divider grab width (1px hairline drawn)

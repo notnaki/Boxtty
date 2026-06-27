@@ -1,0 +1,26 @@
+# Xcode / build output
+build/
+DerivedData/
+.build/
+.build-app/
+dist/
+*.xcuserdata
+*.xcodeproj/xcuserdata/
+
+# XcodeGen-generated project (source of truth is project.yml — run `xcodegen generate`)
+Boxtty.xcodeproj/
+
+# SwiftPM
+.swiftpm/
+Package.resolved
+
+# built artifacts that must never collide with the Boxtty/ sources
+/Boxtty.app
+/boxtty
+
+# secrets live OUTSIDE the repo (~/.config/boxtty/oauth.toml, tokens.json) — never commit them
+oauth.toml
+tokens.json
+.env
+
+.DS_Store
