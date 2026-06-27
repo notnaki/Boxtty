@@ -237,7 +237,7 @@ struct GmailSource: MailSource {
     func setRead(_ gid: String, _ read: Bool) async throws { try await label(gid, read ? "removeLabelIds" : "addLabelIds", "UNREAD") }
     func setStarred(_ gid: String, _ s: Bool) async throws { try await label(gid, s ? "addLabelIds" : "removeLabelIds", "STARRED") }
     func archive(_ gid: String) async throws { try await label(gid, "removeLabelIds", "INBOX") }
-    func unarchive(_ gid: String) async throws { try await label(gid, "addLabelIds", "INBOX") }
+    func unarchive(_ gid: String) async throws { _ = try await request("threads/\(gid)/modify", method: "POST", json: ["addLabelIds": ["INBOX"], "removeLabelIds": ["SPAM"]]) }
     func trash(_ gid: String) async throws { _ = try await request("threads/\(gid)/trash", method: "POST", json: [:]) }
     func untrash(_ gid: String) async throws { _ = try await request("threads/\(gid)/untrash", method: "POST", json: [:]) }
     func deleteThread(_ gid: String) async throws { _ = try await request("threads/\(gid)", method: "DELETE") }

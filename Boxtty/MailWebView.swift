@@ -100,11 +100,13 @@ struct MailWebView: NSViewRepresentable {
     // ── remote-image blocking (privacy) ───────────────────────────────────
     /// True if the HTML references a remote (http/https) image — i.e. a tracking risk.
     static func hasRemoteImages(_ html: String) -> Bool {
-        html.range(of: "<img[^>]+src=[\"']https?://", options: [.regularExpression, .caseInsensitive]) != nil
+        html.range(of: "(src|srcset)=[\"']https?://", options: [.regularExpression, .caseInsensitive]) != nil
+            || html.range(of: "url\\(\\s*['\"]?https?://", options: [.regularExpression, .caseInsensitive]) != nil
     }
     /// Strip remote image sources (keeps inline cid:/data: images), neutralizing trackers.
     static func blockRemoteImages(_ html: String) -> String {
-        html.replacingOccurrences(of: "(<img[^>]+?)src=[\"']https?://[^\"']*[\"']",
-                                  with: "$1src=\"\"", options: [.regularExpression, .caseInsensitive])
+        html.replacingOccurrences(of: "(<img[^>]+?)src=[\"']https?://[^\"']*[\"']", with: "$1src=\"\"", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "srcset=[\"'][^\"']*[\"']", with: "", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "url\\(\\s*['\"]?https?://[^)]*\\)", with: "url()", options: [.regularExpression, .caseInsensitive])
     }
 }

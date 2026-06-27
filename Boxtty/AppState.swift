@@ -86,6 +86,7 @@ final class AppState: ObservableObject {
     @Published var loadingMore = false
     @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
     private var exhausted = Set<Folder>()     // folders with no more older pages on the server
+    private var pagedGids = Set<String>()     // threads paged-in beyond the fetched windows (archive / older) — preserve across reloads
     /// Inbox unread: server label stats when connected, else a count of loaded threads.
     var inboxUnread: Int {
         if isConnected, let s = serverInboxUnread { return s }
@@ -94,7 +95,7 @@ final class AppState: ObservableObject {
     private func adjustInboxUnread(_ delta: Int) {
         if let u = serverInboxUnread { serverInboxUnread = max(0, u + delta) }
     }
-    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; exhausted.removeAll(); serverInboxUnread = nil; reload() }
+    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; exhausted.removeAll(); serverInboxUnread = nil; pagedGids.removeAll(); notifiedBaseline = false; reload() }
     private func clearExpiredSnoozes() {
         let now = Date()
         for i in threads.indices { if let s = threads[i].snoozedUntil, s <= now { threads[i].snoozedUntil = nil } }
@@ -135,6 +136,9 @@ final class AppState: ObservableObject {
                     merged[i].snoozedUntil = local.snoozedUntil
                 }
             }
+            // keep paged-in / archive threads that fall outside the fetched windows (else reload wipes pagination)
+            let mergedGids = Set(merged.compactMap(\.gmailId))
+            merged.append(contentsOf: threads.filter { t in t.gmailId.map { pagedGids.contains($0) && !mergedGids.contains($0) } ?? false })
             // drop cached bodies whose thread changed (new reply, etc.) or vanished — else reopening shows stale messages
             for t in merged where bodies[t.id] != nil {
                 if let old = oldById[t.id], old.messageCount == t.messageCount, old.date == t.date { continue }
@@ -176,7 +180,9 @@ final class AppState: ObservableObject {
         let arrived = merged.filter { t in t.unread && Folder.inbox.contains(t) && (t.gmailId.map { !oldGids.contains($0) } ?? false) }
         guard !arrived.isEmpty else { return }
         if NSApp.isActive {
-            toast = Toast(text: arrived.count == 1 ? "new · \(arrived[0].sender)" : "\(arrived.count) new messages", undoable: false)
+            if !(toast?.undoable ?? false) {
+                toast = Toast(text: arrived.count == 1 ? "new · \(arrived[0].sender)" : "\(arrived.count) new messages", undoable: false)
+            }
         } else if configRef?.notifyOnArrival ?? true {
             for t in arrived.prefix(5) {
                 let c = UNMutableNotificationContent()
@@ -199,6 +205,7 @@ final class AppState: ObservableObject {
             let known = Set(threads.compactMap(\.gmailId))
             let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
             if fresh.isEmpty { exhausted.insert(folder); return }
+            fresh.compactMap(\.gmailId).forEach { pagedGids.insert($0) }
             threads.append(contentsOf: fresh)
         }
     }
@@ -338,15 +345,16 @@ final class AppState: ObservableObject {
         searchTask?.cancel()
         let q = search
         guard isConnected, !q.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        searchTask = Task {
+        searchTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)   // debounce
             if Task.isCancelled { return }
-            let results = (try? await source.searchThreads(q)) ?? []
-            if Task.isCancelled || search != q { return }
-            // merge so results are openable (they may be beyond the loaded window)
-            let known = Set(threads.compactMap(\.gmailId))
-            threads.append(contentsOf: results.filter { $0.gmailId.map { !known.contains($0) } ?? false })
-            serverSearchResults = results
+            guard let self else { return }
+            let results = (try? await self.source.searchThreads(q)) ?? []
+            if Task.isCancelled || self.search != q { return }
+            // merge so results are openable (they may be beyond the loaded window); not added to pagedGids ⇒ self-heal on reload
+            let known = Set(self.threads.compactMap(\.gmailId))
+            self.threads.append(contentsOf: results.filter { $0.gmailId.map { !known.contains($0) } ?? false })
+            self.serverSearchResults = results
         }
     }
 
@@ -539,7 +547,7 @@ final class AppState: ObservableObject {
     func snoozeSelected() { bulk({ $0.snoozedUntil = self.tomorrow }, "snoozed") }
 
     func undo() {
-        if let ps = pendingSend {
+        if let ps = pendingSend, toast?.text == "sending — undo?" {
             ps.cancel(); pendingSend = nil
             if let tid = pendingSendThreadId { threads.removeAll { $0.id == tid } }
             pendingSendThreadId = nil; toast = nil
