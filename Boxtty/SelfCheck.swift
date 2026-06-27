@@ -151,6 +151,13 @@ enum SelfCheck {
         let sasl = Data(base64Encoded: GmailIdle.xoauth2(user: "a@b.com", token: "TOK")).flatMap { String(data: $0, encoding: .utf8) }
         check(sasl == "user=a@b.com\u{01}auth=Bearer TOK\u{01}\u{01}", "imap: xoauth2 SASL format")
 
+        // ── T3: attachments — size formatting + base64url decode (download path) ──
+        check(GmailSource.humanSize(500) == "500 B", "attach: bytes")
+        check(GmailSource.humanSize(2048) == "2 KB", "attach: KB")
+        check(GmailSource.humanSize(5 * 1024 * 1024) == "5.0 MB", "attach: MB")
+        let dec = GmailSource.decodeBase64URLData("aGVsbG8")   // "hello", unpadded base64url
+        check(dec.flatMap { String(data: $0, encoding: .utf8) } == "hello", "attach: base64url decodes to bytes")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

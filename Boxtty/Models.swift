@@ -60,6 +60,15 @@ enum Folder: String, CaseIterable, Hashable {
     }
 }
 
+struct MailAttachment: Hashable {
+    var name: String
+    var mime: String
+    var size: Int            // bytes
+    var attachmentId: String
+    var partIndex: Int
+    var humanSize: String { GmailSource.humanSize(size) }
+}
+
 struct Message: Identifiable, Hashable {
     let id: Int
     var threadId: Int
@@ -73,6 +82,8 @@ struct Message: Identifiable, Hashable {
     var rfcMessageId: String? = nil   // this message's RFC Message-ID
     var references: String? = nil     // this message's References chain
     var replyTo: String? = nil        // Reply-To address if the sender set one
+    var attachments: [MailAttachment] = []
+    var gmailMessageId: String? = nil   // Gmail message id, for downloading attachments
 }
 
 enum MailboxScope: Hashable {

@@ -29,10 +29,12 @@ protocol MailSource: Sendable {
     // incremental sync cursor (Gmail historyId); default impls make it optional for sources that don't support it
     func currentHistoryId() async throws -> String?
     func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?)
+    func attachmentData(messageId: String, attachmentId: String) async throws -> Data
 }
 extension MailSource {
     func currentHistoryId() async throws -> String? { nil }
     func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?) { (true, nil) }
+    func attachmentData(messageId: String, attachmentId: String) async throws -> Data { Data() }
 }
 
 struct MockMailSource: MailSource {

@@ -103,6 +103,22 @@ final class AppState: ObservableObject {
             if isConnected { lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId }
         }
     }
+    func saveAttachment(_ att: MailAttachment, from message: Message) {
+        guard let mid = message.gmailMessageId else { return }
+        Task {
+            do {
+                let data = try await source.attachmentData(messageId: mid, attachmentId: att.attachmentId)
+                let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+                let url = dir.appendingPathComponent(att.name)
+                try data.write(to: url)
+                toast = Toast(text: "saved \(att.name)", undoable: false)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } catch {
+                toast = Toast(text: "download failed: \(error)", undoable: false)
+            }
+        }
+    }
     func loadBodies(_ thread: MailThread) {
         if bodies[thread.id] != nil { return }
         Task { if let msgs = try? await source.messages(for: thread) { bodies[thread.id] = msgs } }

@@ -77,6 +77,7 @@ struct ThreadDetailView: View {
 }
 
 private struct MessageBlock: View {
+    @EnvironmentObject var state: AppState
     let message: Message
     @State private var expanded: Bool
     @State private var webHeight: CGFloat = 120   // closer to a typical message ⇒ less load-time height jump
@@ -114,8 +115,40 @@ private struct MessageBlock: View {
                     Text(message.bodyText).font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(5)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if !message.attachments.isEmpty { attachmentRow }
             }
         }
         .padding(.horizontal, 28).padding(.vertical, expanded ? 18 : 11)
+    }
+
+    private var attachmentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(message.attachments, id: \.attachmentId) { att in
+                    Button { state.saveAttachment(att, from: message) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: Self.icon(att.mime)).font(.system(size: 11))
+                            Text(att.name).font(Theme.mono(11)).lineLimit(1)
+                            Text(att.humanSize).font(Theme.mono(10)).foregroundStyle(Theme.faint)
+                        }
+                        .foregroundStyle(Theme.body)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Theme.elevated, in: Capsule())
+                        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain).help("Download \(att.name)")
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+    private static func icon(_ mime: String) -> String {
+        let m = mime.lowercased()
+        if m.hasPrefix("image/") { return "photo" }
+        if m.hasPrefix("video/") { return "film" }
+        if m.hasPrefix("audio/") { return "waveform" }
+        if m.contains("pdf") { return "doc.richtext" }
+        if m.contains("zip") || m.contains("compressed") || m.contains("tar") { return "doc.zipper" }
+        return "paperclip"
     }
 }

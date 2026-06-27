@@ -34,13 +34,13 @@ struct GmailSource: MailSource {
     private struct ThreadList: Decodable { let threads: [Ref]?; struct Ref: Decodable { let id: String } }
     private struct GThread: Decodable { let id: String; let messages: [GMessage] }
     private struct GMessage: Decodable {
-        let internalDate: String?; let snippet: String?; let labelIds: [String]?; let payload: GPayload?
+        let id: String?; let internalDate: String?; let snippet: String?; let labelIds: [String]?; let payload: GPayload?
     }
     private struct GPayload: Decodable {
-        let headers: [GHeader]?; let mimeType: String?; let body: GBody?; let parts: [GPayload]?
+        let headers: [GHeader]?; let mimeType: String?; let filename: String?; let body: GBody?; let parts: [GPayload]?
     }
     private struct GHeader: Decodable { let name: String; let value: String }
-    private struct GBody: Decodable { let data: String? }
+    private struct GBody: Decodable { let data: String?; let size: Int?; let attachmentId: String? }
 
     // metadata fields we need for a thread summary
     private static let metaQuery = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=To&metadataHeaders=Reply-To&metadataHeaders=Message-ID&metadataHeaders=References"
@@ -186,7 +186,9 @@ struct GmailSource: MailSource {
                 cc: ccList.map(Self.displayName),
                 rfcMessageId: header("message-id").nilIfEmpty,
                 references: header("references").nilIfEmpty,
-                replyTo: Self.email(header("reply-to")).nilIfEmpty)
+                replyTo: Self.email(header("reply-to")).nilIfEmpty,
+                attachments: Self.attachments(m.payload),
+                gmailMessageId: m.id)
         }
     }
 
@@ -232,6 +234,14 @@ struct GmailSource: MailSource {
         return (!(r.history?.isEmpty ?? true), r.historyId)
     }
 
+    func attachmentData(messageId: String, attachmentId: String) async throws -> Data {
+        let data = try await request("messages/\(messageId)/attachments/\(attachmentId)")
+        struct A: Decodable { let data: String? }
+        guard let b64 = (try? JSONDecoder().decode(A.self, from: data))?.data,
+              let bytes = Self.decodeBase64URLData(b64) else { throw AuthError.token("attachment decode failed") }
+        return bytes
+    }
+
     func send(_ msg: Outgoing) async throws {
         let raw = Self.buildRFC822(msg, from: msg.from.isEmpty ? accountEmail : msg.from)
         let encoded = Data(raw.utf8).base64URLString
@@ -272,6 +282,40 @@ struct GmailSource: MailSource {
     }
 
     static func stableId(_ gid: String) -> Int { Int(gid.suffix(15), radix: 16) ?? abs(gid.hashValue) }
+    /// Walk the MIME tree and collect downloadable attachment leaves (Caelis mime.rs parse_payload).
+    private static func attachments(_ payload: GPayload?) -> [MailAttachment] {
+        guard let payload else { return [] }
+        var out: [MailAttachment] = []
+        var idx = 0
+        func walk(_ p: GPayload) {
+            let mime = (p.mimeType ?? "").lowercased()
+            let isMultipart = mime.hasPrefix("multipart/")
+            let name = p.filename ?? ""
+            let attId = p.body?.attachmentId
+            if !isMultipart, !name.isEmpty || (attId?.isEmpty == false) {
+                out.append(MailAttachment(name: name.isEmpty ? "attachment" : name,
+                                          mime: p.mimeType ?? "application/octet-stream",
+                                          size: p.body?.size ?? 0,
+                                          attachmentId: attId ?? "",
+                                          partIndex: idx))
+            }
+            for sub in p.parts ?? [] { idx += 1; walk(sub) }
+        }
+        walk(payload)
+        return out.filter { !$0.attachmentId.isEmpty }
+    }
+    static func humanSize(_ bytes: Int) -> String {
+        let kb = 1024, mb = kb * 1024, gb = mb * 1024
+        if bytes >= gb { return String(format: "%.1f GB", Double(bytes) / Double(gb)) }
+        if bytes >= mb { return String(format: "%.1f MB", Double(bytes) / Double(mb)) }
+        if bytes >= kb { return "\(bytes / kb) KB" }
+        return "\(bytes) B"
+    }
+    static func decodeBase64URLData(_ b64url: String) -> Data? {
+        var t = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while t.count % 4 != 0 { t += "=" }
+        return Data(base64Encoded: t)
+    }
     /// Caelis label→folder projection. Priority: TRASH > SPAM > DRAFT > SENT > INBOX > archive.
     static func folderFromLabels(_ labels: [String]) -> String {
         func has(_ l: String) -> Bool { labels.contains(l) }
