@@ -29,6 +29,7 @@ final class Config: ObservableObject {
     @Published var blockRemoteImages: Bool = true   // privacy: hide remote images until asked
     // compose
     @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
+    @Published var markdownCompose: Bool = true  // compile **markdown** to HTML on send
     @Published var signature: String = ""        // stored in signature.txt (multi-line)
     // sync
     @Published var syncIdle: Bool = true
@@ -89,6 +90,7 @@ final class Config: ObservableObject {
 
         [compose]
         undo_send_seconds = \(undoSendSeconds)
+        markdown = \(markdownCompose)
 
         [sync]
         idle = \(syncIdle)
@@ -129,6 +131,7 @@ final class Config: ObservableObject {
         if let b = kv["mail.dark_email"] { darkEmail = (b == "true") }
         if let b = kv["mail.block_remote_images"] { blockRemoteImages = (b == "true") }
         if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
+        if let b = kv["compose.markdown"] { markdownCompose = (b == "true") }
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature

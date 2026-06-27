@@ -361,6 +361,18 @@ struct GmailSource: MailSource {
         return lines.joined(separator: "\r\n")
     }
 
+    /// Markdown-lite ⇒ HTML: **bold**, *italic*, `code`, [text](url), on top of escape+nl2br.
+    static func markdownToHTML(_ text: String) -> String {
+        var html = plainToHTML(text)
+        func sub(_ pat: String, _ rep: String) {
+            html = html.replacingOccurrences(of: pat, with: rep, options: .regularExpression)
+        }
+        sub("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)", "<a href=\"$2\">$1</a>")   // [text](url)
+        sub("\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>")                                    // **bold**
+        sub("(^|[^*])\\*([^*\\n]+)\\*", "$1<em>$2</em>")                                        // *italic*
+        sub("`([^`]+)`", "<code>$1</code>")                                                         // `code`
+        return html
+    }
     /// Plain text ⇒ a minimal, safe HTML alternative (escape, then newlines to <br>).
     static func plainToHTML(_ text: String) -> String {
         let esc = text.replacingOccurrences(of: "&", with: "&amp;")

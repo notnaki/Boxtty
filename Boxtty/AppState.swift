@@ -103,7 +103,7 @@ final class AppState: ObservableObject {
         let from = accounts.first?.email ?? ""
         for item in due {
             let msg = Outgoing(to: item.to, cc: item.cc, bcc: item.bcc, subject: item.subject, body: item.body,
-                               htmlBody: GmailSource.plainToHTML(item.body), from: from,
+                               htmlBody: composeHTML(item.body), from: from,
                                inReplyTo: item.inReplyTo, references: item.references, threadId: item.threadId)
             Task { try? await source.send(msg) }
         }
@@ -676,6 +676,9 @@ final class AppState: ObservableObject {
         let s = configRef?.signature ?? ""
         return s.isEmpty ? "\n\n" : "\n\n-- \n\(s)\n\n"
     }
+    private func composeHTML(_ body: String) -> String {
+        (configRef?.markdownCompose ?? true) ? GmailSource.markdownToHTML(body) : GmailSource.plainToHTML(body)
+    }
     func compose() { composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
     func reply(_ t: MailThread) {
         let latest = bodies[t.id]?.last
@@ -714,7 +717,7 @@ final class AppState: ObservableObject {
               inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
         let msg = Outgoing(to: recipient, cc: cc, bcc: bcc, subject: subject, body: body,
-                           htmlBody: GmailSource.plainToHTML(body),
+                           htmlBody: composeHTML(body),
                            from: accounts.first?.email ?? "",
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let isReply = threadGmailId != nil
@@ -756,7 +759,7 @@ final class AppState: ObservableObject {
     func saveDraft(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
                    inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
         let msg = Outgoing(to: to.trimmingCharacters(in: .whitespaces), cc: cc, bcc: bcc, subject: subject, body: body,
-                           htmlBody: GmailSource.plainToHTML(body), from: accounts.first?.email ?? "",
+                           htmlBody: composeHTML(body), from: accounts.first?.email ?? "",
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let connected = isConnected
         Task {

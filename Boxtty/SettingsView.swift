@@ -57,6 +57,7 @@ struct SettingsView: View {
                     }
 
                     section("compose") {
+                        toggleRow("markdown formatting", $config.markdownCompose, "compile **bold** *italic* [links](url) `code` to HTML on send")
                         row("undo send") {
                             HStack(spacing: 10) {
                                 Slider(value: Binding(get: { Double(config.undoSendSeconds) }, set: { config.undoSendSeconds = Int($0) }), in: 0...30, step: 1)
