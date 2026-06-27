@@ -178,6 +178,12 @@ enum SelfCheck {
         check(SnoozePreset.tomorrow.date(now: snow) > snow, "snooze: tomorrow is in the future")
         check(SnoozePreset.allCases.allSatisfy { $0.date(now: snow) > snow }, "snooze: every preset is in the future")
 
+        // ── reading: remote-image blocking ──
+        check(MailWebView.hasRemoteImages("<img src=\"https://x.com/a.png\">"), "img: detects remote image")
+        check(!MailWebView.hasRemoteImages("<img src=\"cid:logo\">"), "img: inline cid image not flagged")
+        check(!MailWebView.blockRemoteImages("<img src=\"https://x/a.png\">").contains("https://"), "img: remote src stripped")
+        check(MailWebView.blockRemoteImages("<img src=\"cid:x\">").contains("cid:x"), "img: inline src kept")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

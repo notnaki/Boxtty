@@ -53,6 +53,7 @@ struct SettingsView: View {
                         toggleRow("mark read on open", $config.markReadOnOpen, "open a message and it's marked read")
                         toggleRow("notify on new mail", $config.notifyOnArrival, "desktop notification when mail arrives and boxtty is in the background")
                         toggleRow("dark email", $config.darkEmail, "blend HTML mail into the dark UI (off = white paper card)")
+                        toggleRow("block remote images", $config.blockRemoteImages, "hide tracking pixels and remote images until you tap show images")
                     }
 
                     section("compose") {

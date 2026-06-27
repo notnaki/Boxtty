@@ -2,8 +2,9 @@ import SwiftUI
 import WebKit
 
 /// Renders a message's HTML body (images, links, formatting) in a transparent,
-/// self-sizing WKWebView. Links open in the default browser; the view reports
-/// its content height so SwiftUI lays it out inline in the reading pane.
+/// self-sizing WKWebView. Links open in the default browser; a ResizeObserver
+/// reports the live content height so SwiftUI lays it out inline and re-sizes when
+/// the user expands quoted text or shows remote images.
 struct MailWebView: NSViewRepresentable {
     let html: String
     @Binding var height: CGFloat
@@ -12,7 +13,9 @@ struct MailWebView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        let web = ScrollPassthroughWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(context.coordinator, name: "height")
+        let web = ScrollPassthroughWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = context.coordinator
         web.setValue(false, forKey: "drawsBackground")   // transparent over the canvas
         web.loadHTMLString(Self.wrap(html, darkEmail: darkEmail), baseURL: nil)
@@ -45,29 +48,44 @@ struct MailWebView: NSViewRepresentable {
           table{max-width:100% !important;}
           blockquote{border-left:2px solid rgba(128,128,128,.35);margin:0 0 0 2px;padding-left:12px;}
           pre{white-space:pre-wrap;}
-        </style></head><body>\(html)</body></html>
+          .bxq-toggle{display:inline-block;cursor:pointer;background:rgba(128,128,128,.22);
+            border-radius:6px;padding:1px 9px;margin:8px 0;user-select:none;line-height:1.2;font-weight:600;}
+        </style></head><body>\(html)
+        <script>
+        (function(){
+          // collapse the quoted reply chain behind a "···" toggle (Gmail/Apple Mail markers)
+          var q = document.querySelector('.gmail_quote, blockquote[type="cite"]');
+          if (q) {
+            var btn = document.createElement('div');
+            btn.className = 'bxq-toggle'; btn.textContent = '···';
+            q.style.display = 'none';
+            q.parentNode.insertBefore(btn, q);
+            btn.addEventListener('click', function(){ q.style.display = q.style.display === 'none' ? '' : 'none'; });
+          }
+          function post(){ try { window.webkit.messageHandlers.height.postMessage(document.body.scrollHeight); } catch(e){} }
+          if (window.ResizeObserver) { new ResizeObserver(post).observe(document.body); }
+          window.addEventListener('load', post); post();
+        })();
+        </script></body></html>
         """
     }
 
-    /// The message is rendered at its full content height inside the reading pane's
-    /// ScrollView, so the web view never needs to scroll itself — forward wheel events
-    /// to the enclosing scroll view so the reading pane scrolls normally over HTML mail.
     final class ScrollPassthroughWebView: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let parent: MailWebView
         var lastHTML: String
         var lastDark: Bool
         init(_ p: MailWebView) { parent = p; lastHTML = p.html; lastDark = p.darkEmail }
 
-        func webView(_ web: WKWebView, didFinish nav: WKNavigation!) {
-            web.evaluateJavaScript("document.body.scrollHeight") { result, _ in
-                let h = (result as? CGFloat) ?? CGFloat((result as? Double) ?? (result as? Int).map(Double.init) ?? 40)
-                DispatchQueue.main.async { self.parent.height = max(20, h) }
-            }
+        func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "height" else { return }
+            let h = (message.body as? NSNumber)?.doubleValue ?? 40
+            DispatchQueue.main.async { self.parent.height = max(20, CGFloat(h)) }
         }
+
         func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if action.navigationType == .linkActivated, let url = action.request.url {
@@ -77,5 +95,16 @@ struct MailWebView: NSViewRepresentable {
                 decisionHandler(.allow)
             }
         }
+    }
+
+    // ── remote-image blocking (privacy) ───────────────────────────────────
+    /// True if the HTML references a remote (http/https) image — i.e. a tracking risk.
+    static func hasRemoteImages(_ html: String) -> Bool {
+        html.range(of: "<img[^>]+src=[\"']https?://", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    /// Strip remote image sources (keeps inline cid:/data: images), neutralizing trackers.
+    static func blockRemoteImages(_ html: String) -> String {
+        html.replacingOccurrences(of: "(<img[^>]+?)src=[\"']https?://[^\"']*[\"']",
+                                  with: "$1src=\"\"", options: [.regularExpression, .caseInsensitive])
     }
 }

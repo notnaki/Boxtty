@@ -26,6 +26,7 @@ final class Config: ObservableObject {
     @Published var markReadOnOpen: Bool = true
     @Published var notifyOnArrival: Bool = true
     @Published var darkEmail: Bool = true
+    @Published var blockRemoteImages: Bool = true   // privacy: hide remote images until asked
     // compose
     @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
     @Published var signature: String = ""        // stored in signature.txt (multi-line)
@@ -67,6 +68,7 @@ final class Config: ObservableObject {
         mark_read_on_open = \(markReadOnOpen)
         notify_on_arrival = \(notifyOnArrival)
         dark_email = \(darkEmail)
+        block_remote_images = \(blockRemoteImages)
 
         [compose]
         undo_send_seconds = \(undoSendSeconds)
@@ -101,6 +103,7 @@ final class Config: ObservableObject {
         if let b = kv["mail.mark_read_on_open"] { markReadOnOpen = (b == "true") }
         if let b = kv["mail.notify_on_arrival"] { notifyOnArrival = (b == "true") }
         if let b = kv["mail.dark_email"] { darkEmail = (b == "true") }
+        if let b = kv["mail.block_remote_images"] { blockRemoteImages = (b == "true") }
         if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }

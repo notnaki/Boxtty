@@ -92,6 +92,8 @@ private struct MessageBlock: View {
     let message: Message
     @State private var expanded: Bool
     @State private var webHeight: CGFloat = 120   // closer to a typical message ⇒ less load-time height jump
+    @State private var showImages = false
+    @State private var showQuoted = false
     init(message: Message, startExpanded: Bool = true) { self.message = message; _expanded = State(initialValue: startExpanded) }
     private var preview: String { message.bodyText.split(separator: "\n").first.map(String.init) ?? "" }
 
@@ -119,17 +121,60 @@ private struct MessageBlock: View {
             .buttonStyle(.plain)
             if expanded {
                 if let html = message.html, !html.isEmpty {
-                    MailWebView(html: html, height: $webHeight, darkEmail: config.darkEmail)
+                    let block = config.blockRemoteImages && !showImages && MailWebView.hasRemoteImages(html)
+                    if block { imageBar }
+                    MailWebView(html: block ? MailWebView.blockRemoteImages(html) : html, height: $webHeight, darkEmail: config.darkEmail)
                         .frame(height: webHeight)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    Text(message.bodyText).font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(5)
+                    let (main, quoted) = Self.splitQuote(message.bodyText)
+                    Text(main).font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(5)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    if let quoted, !quoted.isEmpty {
+                        Button { withAnimation(.easeOut(duration: 0.15)) { showQuoted.toggle() } } label: {
+                            Text("···").font(Theme.mono(12, .semibold)).foregroundStyle(Theme.muted)
+                                .padding(.horizontal, 9).padding(.vertical, 1)
+                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
+                        }.buttonStyle(.plain).padding(.vertical, 2)
+                        if showQuoted {
+                            Text(quoted).font(Theme.mono(12)).foregroundStyle(Theme.faint).lineSpacing(4)
+                                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
                 if !message.attachments.isEmpty { attachmentRow }
             }
         }
         .padding(.horizontal, 28).padding(.vertical, expanded ? 18 : 11)
+    }
+
+    private var imageBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "photo").font(.system(size: 11)).foregroundStyle(Theme.faint)
+            Text("Remote images hidden for privacy").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+            Spacer()
+            Button { showImages = true } label: {
+                Text("show images").font(Theme.mono(11, .medium)).foregroundStyle(config.accent)
+            }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Theme.surface2.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Split a plain-text body at the quote boundary (ported from Caelis mime::split_quoted).
+    static func splitQuote(_ text: String) -> (String, String?) {
+        let lines = text.components(separatedBy: "\n")
+        for (i, raw) in lines.enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            let isAttr = line.hasPrefix("On ") && line.hasSuffix("wrote:")
+            if isAttr || line.hasPrefix("-----Original") || line.hasPrefix(">") {
+                let body = lines[..<i].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                let quote = lines[i...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                return quote.isEmpty ? (body, nil) : (body, quote)
+            }
+        }
+        return (text, nil)
     }
 
     private var attachmentRow: some View {
