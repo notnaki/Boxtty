@@ -115,7 +115,7 @@ final class AppState: ObservableObject {
     private var pollTimer: Timer?
     private func startPolling() {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in if self?.isConnected == true { self?.reload() } }
         }
     }
