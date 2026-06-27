@@ -212,7 +212,8 @@ struct GmailSource: MailSource {
                 references: header("references").nilIfEmpty,
                 replyTo: Self.email(header("reply-to")).nilIfEmpty,
                 attachments: Self.attachments(m.payload),
-                gmailMessageId: m.id)
+                gmailMessageId: m.id,
+                allRecipients: Self.addresses(header("to")) + Self.addresses(header("cc")))
         }
     }
 
@@ -223,6 +224,25 @@ struct GmailSource: MailSource {
     func trash(_ gid: String) async throws { _ = try await request("threads/\(gid)/trash", method: "POST", json: [:]) }
     func untrash(_ gid: String) async throws { _ = try await request("threads/\(gid)/untrash", method: "POST", json: [:]) }
     func deleteThread(_ gid: String) async throws { _ = try await request("threads/\(gid)", method: "DELETE") }
+    func markSpam(_ gid: String) async throws {
+        _ = try await request("threads/\(gid)/modify", method: "POST", json: ["addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]])
+    }
+    func markAllInboxRead() async throws {
+        var ids: [String] = []
+        var pageToken: String? = nil
+        let q = "in:inbox is:unread".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "in:inbox"
+        repeat {
+            let pt = pageToken.map { "&pageToken=\($0)" } ?? ""
+            guard let data = try? await request("messages?q=\(q)&maxResults=500\(pt)") else { break }
+            struct R: Decodable { let messages: [M]?; let nextPageToken: String?; struct M: Decodable { let id: String } }
+            let r = try? JSONDecoder().decode(R.self, from: data)
+            ids.append(contentsOf: r?.messages?.map(\.id) ?? [])
+            pageToken = r?.nextPageToken
+        } while pageToken != nil && ids.count < 5000   // ponytail: cap the sweep; rare to need more in one go
+        for chunk in stride(from: 0, to: ids.count, by: 1000).map({ Array(ids[$0..<min($0+1000, ids.count)]) }) {
+            _ = try await request("messages/batchModify", method: "POST", json: ["ids": chunk, "removeLabelIds": ["UNREAD"]])
+        }
+    }
     private func label(_ gid: String, _ key: String, _ value: String) async throws {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }

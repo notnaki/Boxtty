@@ -35,6 +35,8 @@ protocol MailSource: Sendable {
     func attachmentData(messageId: String, attachmentId: String) async throws -> Data
     func loadOlder(query: String, beforeEpoch: Int, max: Int) async throws -> [MailThread]
     func inboxUnreadCount() async throws -> Int?
+    func markSpam(_ gmailId: String) async throws
+    func markAllInboxRead() async throws
 }
 extension MailSource {
     func currentHistoryId() async throws -> String? { nil }
@@ -44,6 +46,8 @@ extension MailSource {
     func deleteThread(_ gmailId: String) async throws {}
     func loadOlder(query: String, beforeEpoch: Int, max: Int) async throws -> [MailThread] { [] }
     func inboxUnreadCount() async throws -> Int? { nil }
+    func markSpam(_ gmailId: String) async throws {}
+    func markAllInboxRead() async throws {}
 }
 
 struct MockMailSource: MailSource {

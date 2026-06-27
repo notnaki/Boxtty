@@ -168,13 +168,18 @@ final class AppState: ObservableObject {
     }
     private func notifyArrivals(_ merged: [MailThread]) {
         defer { if isConnected { notifiedBaseline = true } }
-        guard isConnected, notifiedBaseline, configRef?.notifyOnArrival ?? true, !NSApp.isActive else { return }
+        guard isConnected, notifiedBaseline else { return }
         let oldGids = Set(threads.compactMap(\.gmailId))
         let arrived = merged.filter { t in t.unread && Folder.inbox.contains(t) && (t.gmailId.map { !oldGids.contains($0) } ?? false) }
-        for t in arrived.prefix(5) {
-            let c = UNMutableNotificationContent()
-            c.title = t.sender; c.subtitle = t.subject; c.body = t.snippet; c.sound = .default
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: t.gmailId ?? UUID().uuidString, content: c, trigger: nil))
+        guard !arrived.isEmpty else { return }
+        if NSApp.isActive {
+            toast = Toast(text: arrived.count == 1 ? "new · \(arrived[0].sender)" : "\(arrived.count) new messages", undoable: false)
+        } else if configRef?.notifyOnArrival ?? true {
+            for t in arrived.prefix(5) {
+                let c = UNMutableNotificationContent()
+                c.title = t.sender; c.subtitle = t.subject; c.body = t.snippet; c.sound = .default
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: t.gmailId ?? UUID().uuidString, content: c, trigger: nil))
+            }
         }
     }
     func loadBodies(_ thread: MailThread) {
@@ -247,6 +252,9 @@ final class AppState: ObservableObject {
         case "unsnooze": guard let i = id() else { return err("need id") }; unsnooze(i); return ["ok": true]
         case "reply":    guard let i = id(), let t = threads.first(where: { $0.id == i }) else { return err("need id") }; reply(t); return ["ok": true]
         case "forward":  guard let i = id(), let t = threads.first(where: { $0.id == i }) else { return err("need id") }; forward(t); return ["ok": true]
+        case "replyall": guard let i = id(), let t = threads.first(where: { $0.id == i }) else { return err("need id") }; replyAll(t); return ["ok": true]
+        case "spam":     guard let i = id() else { return err("need id") }; markSpam(i); return ["ok": true]
+        case "markallread": markAllRead(); return ["ok": true]
         case "search":   search = args["q"] ?? ""; return ["ok": true, "count": visibleThreads.count]
         case "selected":
             guard let t = selectedThread else { return ["ok": true] }
@@ -446,6 +454,21 @@ final class AppState: ObservableObject {
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
+    func markSpam(_ id: Int) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].archived = true   // leaves the inbox locally (no spam folder in the UI)
+        remote(id) { try await self.source.markSpam($0) }
+        toast = Toast(text: "marked as spam", undoable: true)
+    }
+    func markAllRead() {
+        for i in threads.indices where Folder.inbox.contains(threads[i]) && threads[i].unread { threads[i].unread = false }
+        serverInboxUnread = 0
+        let real = isConnected
+        Task { if real { try? await source.markAllInboxRead(); reload() } }
+        toast = Toast(text: "marked all read", undoable: false)
+    }
+
     // ── multi-select ──────────────────────────────────────────────────────
     @Published var selectedIds: Set<Int> = []
     var hasSelection: Bool { !selectedIds.isEmpty }
@@ -477,6 +500,12 @@ final class AppState: ObservableObject {
         snapshot(); advanceSelectionAwayFrom(id)
         threads[i].snoozedUntil = tomorrow
         toast = Toast(text: "snoozed until tomorrow", undoable: true)
+    }
+    func snooze(_ id: Int, until: Date) {
+        guard let i = index(id) else { return }
+        snapshot(); advanceSelectionAwayFrom(id)
+        threads[i].snoozedUntil = until
+        toast = Toast(text: "snoozed", undoable: true)
     }
     func unsnooze(_ id: Int) {
         guard let i = index(id) else { return }
@@ -531,6 +560,19 @@ final class AppState: ObservableObject {
         let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
         composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: composePrefix() + quote(t),
                                   inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)  // sig+quote
+        composeOpen = true
+    }
+    func replyAll(_ t: MailThread) {
+        let latest = bodies[t.id]?.last
+        let me = (accounts.first?.email ?? "").lowercased()
+        let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
+        let parentId = latest?.rfcMessageId ?? t.lastMessageId
+        let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
+        let others = (latest?.allRecipients ?? []).map(GmailSource.email)
+            .filter { !$0.isEmpty && $0.lowercased() != me && $0.lowercased() != toAddr.lowercased() }
+        let cc = Array(Set(others)).sorted().joined(separator: ", ")
+        composeSeed = ComposeSeed(to: toAddr, cc: cc, subject: prefixed(t.subject, "re:"), body: composePrefix() + quote(t),
+                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)
         composeOpen = true
     }
     func forward(_ t: MailThread) {

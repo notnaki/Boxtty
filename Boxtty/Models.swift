@@ -84,6 +84,7 @@ struct Message: Identifiable, Hashable {
     var replyTo: String? = nil        // Reply-To address if the sender set one
     var attachments: [MailAttachment] = []
     var gmailMessageId: String? = nil   // Gmail message id, for downloading attachments
+    var allRecipients: [String] = []  // raw To+Cc address strings, for reply-all
 }
 
 enum MailboxScope: Hashable {
@@ -92,6 +93,46 @@ enum MailboxScope: Hashable {
 }
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
+
+enum SnoozePreset: String, CaseIterable, Identifiable {
+    case laterToday, thisEvening, tomorrow, thisWeekend, nextWeek
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .laterToday: return "later today"
+        case .thisEvening: return "this evening"
+        case .tomorrow:    return "tomorrow"
+        case .thisWeekend: return "this weekend"
+        case .nextWeek:    return "next week"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .laterToday: return "clock"
+        case .thisEvening: return "sunset"
+        case .tomorrow: return "sun.max"
+        case .thisWeekend: return "beach.umbrella"
+        case .nextWeek: return "calendar"
+        }
+    }
+    func date(now: Date = Date(), cal: Calendar = .current) -> Date {
+        switch self {
+        case .laterToday: return now.addingTimeInterval(3 * 3600)
+        case .thisEvening:
+            let e = cal.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
+            return e > now ? e : (cal.date(byAdding: .day, value: 1, to: e) ?? e)
+        case .tomorrow:
+            let t = cal.date(byAdding: .day, value: 1, to: now) ?? now
+            return cal.date(bySettingHour: 8, minute: 0, second: 0, of: t) ?? t
+        case .thisWeekend: return Self.next(weekday: 7, hour: 8, from: now, cal)   // Saturday
+        case .nextWeek:    return Self.next(weekday: 2, hour: 8, from: now, cal)   // Monday
+        }
+    }
+    private static func next(weekday: Int, hour: Int, from now: Date, _ cal: Calendar) -> Date {
+        var c = DateComponents(); c.weekday = weekday; c.hour = hour; c.minute = 0
+        return cal.nextDate(after: now, matching: c, matchingPolicy: .nextTime) ?? now.addingTimeInterval(86400)
+    }
+}
 
 extension Folder {
     /// Gmail search query for paging older mail in this view (nil ⇒ local-only, no server paging).

@@ -50,17 +50,27 @@ struct ThreadDetailView: View {
             if thread.snoozedUntil != nil {
                 iconButton("tray.and.arrow.down", help: "Back to inbox") { state.unsnooze(thread.id) }
             } else if !thread.trashed {
-                iconButton("moon.zzz", help: "Snooze (z)") { state.snooze(thread.id) }
+                Menu {
+                    ForEach(SnoozePreset.allCases) { p in
+                        Button { state.snooze(thread.id, until: p.date()) } label: { Label(p.label, systemImage: p.icon) }
+                    }
+                } label: {
+                    Image(systemName: "moon.zzz").font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Snooze (z = tomorrow)")
             }
             if thread.trashed {
                 iconButton("tray.and.arrow.up", help: "Restore to inbox") { state.untrash(thread.id) }
                 iconButton("trash.slash", help: "Delete forever", danger: true) { state.deleteForever(thread.id) }
             } else {
                 iconButton("archivebox", help: "Archive (e)") { state.archive(thread.id) }
+                iconButton("exclamationmark.octagon", help: "Mark spam (!)") { state.markSpam(thread.id) }
                 iconButton("trash", help: "Trash (⌫)") { state.trash(thread.id) }
             }
             Divider().frame(height: 16).overlay(Theme.line).padding(.horizontal, 4)
             iconButton("arrowshape.turn.up.left", help: "Reply (r)") { state.reply(thread) }
+            iconButton("arrowshape.turn.up.left.2", help: "Reply all (a)") { state.replyAll(thread) }
             iconButton("arrowshape.turn.up.right", help: "Forward (f)") { state.forward(thread) }
         }
         .padding(.leading, 14).padding(.trailing, 10).frame(height: 48)

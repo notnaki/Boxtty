@@ -172,6 +172,12 @@ enum SelfCheck {
         check(Folder.starred.gmailQuery == "is:starred", "page: starred -> is:starred")
         check(Folder.snoozed.gmailQuery == nil, "page: snoozed has no server query")
 
+        // ── snooze presets compute future dates ──
+        let snow = Date(timeIntervalSince1970: 1_700_000_000)   // fixed reference
+        check(SnoozePreset.laterToday.date(now: snow) > snow, "snooze: later today is in the future")
+        check(SnoozePreset.tomorrow.date(now: snow) > snow, "snooze: tomorrow is in the future")
+        check(SnoozePreset.allCases.allSatisfy { $0.date(now: snow) > snow }, "snooze: every preset is in the future")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

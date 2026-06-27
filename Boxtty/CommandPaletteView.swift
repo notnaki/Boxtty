@@ -23,6 +23,11 @@ struct CommandPaletteView: View {
             PaletteAction(label: "toggle density", hint: "⇧⌘D") { config.compact.toggle() },
             PaletteAction(label: "open settings", hint: "⌘,") { state.settingsOpen = true },
             PaletteAction(label: "connect an account", hint: nil) { state.connectOpen = true },
+            PaletteAction(label: "mark all inbox read", hint: nil) { state.markAllRead() },
+            PaletteAction(label: "reply", hint: "r") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) } },
+            PaletteAction(label: "reply all", hint: "a") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) } },
+            PaletteAction(label: "forward", hint: "f") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) } },
+            PaletteAction(label: "mark as spam", hint: "!") { if let id = state.actionTargetId { state.markSpam(id) } },
         ]
         for acc in state.accounts {
             base.append(PaletteAction(label: "switch to \(acc.email)", hint: nil) { state.scope = .account(acc.id); state.back() })

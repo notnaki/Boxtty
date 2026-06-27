@@ -36,6 +36,8 @@ struct RootView: View {
         case "c": state.compose()
         case "r": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) }
         case "f": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) }
+        case "a": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) }
+        case "!": if let id = state.actionTargetId { state.markSpam(id) }
         default: return .ignored
         }
         return .handled
