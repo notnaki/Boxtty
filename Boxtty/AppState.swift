@@ -12,7 +12,9 @@ final class AppState: ObservableObject {
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
     @Published var cursorId: Int?
-    @Published var search: String = ""
+    @Published var search: String = "" { didSet { if search != oldValue { onSearchChanged() } } }
+    @Published var serverSearchResults: [MailThread]?
+    private var searchTask: Task<Void, Never>?
 
     var selectedThreadId: Int? { panes.indices.contains(focusedPane) ? panes[focusedPane] : nil }
 
@@ -319,11 +321,31 @@ final class AppState: ObservableObject {
 
     // ── derived ───────────────────────────────────────────────────────────
     var visibleThreads: [MailThread] {
+        if !search.isEmpty {
+            // searching is global (across all mail); prefer server results, local filter as instant feedback
+            if isConnected, let sr = serverSearchResults { return sr.sorted { $0.date > $1.date } }
+            let q = Self.parseSearch(search)
+            return threads.filter { q.isEmpty || q.matches($0) }.sorted { $0.date > $1.date }
+        }
         var list = threads.filter { folder.contains($0) }
         if case .account(let id) = scope { list = list.filter { $0.accountId == id } }
-        let q = Self.parseSearch(search)
-        if !q.isEmpty { list = list.filter { q.matches($0) } }
         return list.sorted { $0.date > $1.date }
+    }
+    private func onSearchChanged() {
+        serverSearchResults = nil
+        searchTask?.cancel()
+        let q = search
+        guard isConnected, !q.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)   // debounce
+            if Task.isCancelled { return }
+            let results = (try? await source.searchThreads(q)) ?? []
+            if Task.isCancelled || search != q { return }
+            // merge so results are openable (they may be beyond the loaded window)
+            let known = Set(threads.compactMap(\.gmailId))
+            threads.append(contentsOf: results.filter { $0.gmailId.map { !known.contains($0) } ?? false })
+            serverSearchResults = results
+        }
     }
 
     struct Query {

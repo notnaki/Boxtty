@@ -37,6 +37,7 @@ protocol MailSource: Sendable {
     func inboxUnreadCount() async throws -> Int?
     func markSpam(_ gmailId: String) async throws
     func markAllInboxRead() async throws
+    func searchThreads(_ query: String) async throws -> [MailThread]
 }
 extension MailSource {
     func currentHistoryId() async throws -> String? { nil }
@@ -48,6 +49,7 @@ extension MailSource {
     func inboxUnreadCount() async throws -> Int? { nil }
     func markSpam(_ gmailId: String) async throws {}
     func markAllInboxRead() async throws {}
+    func searchThreads(_ query: String) async throws -> [MailThread] { [] }
 }
 
 struct MockMailSource: MailSource {
