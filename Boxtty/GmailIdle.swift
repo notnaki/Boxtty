@@ -10,9 +10,9 @@ final class GmailIdle: @unchecked Sendable {
     private let onChange: @Sendable () -> Void
     private static let queue = DispatchQueue(label: "boxtty.imap.idle")
 
-    private var conn: NWConnection?
+    private var conn: NWConnection?          // all access confined to `Self.queue`
     private var running = false
-    private var buffer = Data()
+    private var buffer = Data()              // only touched by the single loop task
     private var tag = 0
 
     init(email: String, onChange: @escaping @Sendable () -> Void) {
@@ -28,9 +28,13 @@ final class GmailIdle: @unchecked Sendable {
 
     func stop() {
         running = false
-        conn?.cancel()
-        conn = nil
+        cancelConn()
     }
+
+    // ── conn access (serialized on Self.queue to avoid a cross-thread ARC race) ──
+    private func setConn(_ c: NWConnection?) { Self.queue.sync { conn = c } }
+    private func currentConn() -> NWConnection? { Self.queue.sync { conn } }
+    private func cancelConn() { Self.queue.sync { conn?.cancel(); conn = nil } }
 
     // ── reconnect loop ────────────────────────────────────────────────────
     private func loop() async {
@@ -44,7 +48,7 @@ final class GmailIdle: @unchecked Sendable {
                 try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
                 backoff = min(backoff * 2, 60)
             }
-            conn?.cancel(); conn = nil; buffer.removeAll()
+            cancelConn(); buffer.removeAll()
         }
     }
 
@@ -60,7 +64,7 @@ final class GmailIdle: @unchecked Sendable {
         // force the session to recycle before the access token expires
         let refresh = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25 * 60 * 1_000_000_000)
-            self?.conn?.cancel()
+            self?.cancelConn()
         }
         defer { refresh.cancel() }
 
@@ -95,7 +99,7 @@ final class GmailIdle: @unchecked Sendable {
     }
 
     private func send(_ line: String) throws {
-        guard let c = conn else { throw CancellationError() }
+        guard let c = currentConn() else { throw CancellationError() }
         c.send(content: (line + "\r\n").data(using: .utf8), completion: .contentProcessed { _ in })
     }
 
@@ -112,7 +116,7 @@ final class GmailIdle: @unchecked Sendable {
     }
 
     private func recv() async throws -> Data {
-        guard let c = conn else { throw CancellationError() }
+        guard let c = currentConn() else { throw CancellationError() }
         return try await withCheckedThrowingContinuation { cont in
             c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, err in
                 if let err { cont.resume(throwing: err); return }
@@ -125,7 +129,7 @@ final class GmailIdle: @unchecked Sendable {
     private func openTLS() async throws {
         let params = NWParameters(tls: NWProtocolTLS.Options())
         let c = NWConnection(host: "imap.gmail.com", port: 993, using: params)
-        conn = c
+        setConn(c)
         let lock = NSLock()
         var resumed = false
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -133,15 +137,16 @@ final class GmailIdle: @unchecked Sendable {
                 lock.lock(); defer { lock.unlock() }
                 if resumed { return }
                 switch st {
-                case .ready:            resumed = true; cont.resume()
-                case .failed(let e):    resumed = true; cont.resume(throwing: e)
-                case .cancelled:        resumed = true; cont.resume(throwing: CancellationError())
+                case .ready:           resumed = true; cont.resume()
+                case .failed(let e):   resumed = true; cont.resume(throwing: e)
+                case .waiting(let e):  resumed = true; cont.resume(throwing: e)   // no connectivity ⇒ fail into backoff, don't hang
+                case .cancelled:       resumed = true; cont.resume(throwing: CancellationError())
                 default: break
                 }
             }
             c.start(queue: Self.queue)
         }
-        conn?.stateUpdateHandler = { _ in }
+        c.stateUpdateHandler = { _ in }
     }
 
     // ── pure helpers (covered by selfcheck) ───────────────────────────────
