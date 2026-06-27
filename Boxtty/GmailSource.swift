@@ -48,7 +48,7 @@ struct GmailSource: MailSource {
     func loadThreads() async throws -> [MailThread] {
         var ids: [String] = []      // ordered + de-duped across the folders
         var seen = Set<String>()
-        for q in ["INBOX&maxResults=30", "SENT&maxResults=15", "DRAFT&maxResults=15"] {
+        for q in ["INBOX&maxResults=30", "SENT&maxResults=15", "DRAFT&maxResults=15", "TRASH&maxResults=30"] {
             if let data = try? await request("threads?labelIds=\(q)"),
                let list = try? JSONDecoder().decode(ThreadList.self, from: data) {
                 for ref in list.threads ?? [] where seen.insert(ref.id).inserted { ids.append(ref.id) }
@@ -146,8 +146,11 @@ struct GmailSource: MailSource {
         func header(_ n: String) -> String { headers.first { $0.name.lowercased() == n }?.value ?? "" }
         func hasLabel(_ l: String) -> Bool { msgs.contains { $0.labelIds?.contains(l) ?? false } }
         let subject = header("subject")
+        let allLabels = msgs.flatMap { $0.labelIds ?? [] }
+        let isTrash = hasLabel("TRASH")
         let isDraft = hasLabel("DRAFT")
-        let isSent = hasLabel("SENT") && !hasLabel("INBOX") && !isDraft
+        let isSent = hasLabel("SENT") && !hasLabel("INBOX") && !isDraft   // INBOX wins so replied-to threads stay in inbox
+        let isArchived = Self.folderFromLabels(allLabels) == "archive"
         let replyTarget = header("reply-to").isEmpty ? header("from") : header("reply-to")
         let partyField = (isSent || isDraft) ? header("to") : replyTarget
         let display = Self.displayName(partyField)
@@ -158,7 +161,8 @@ struct GmailSource: MailSource {
             snippet: (last?.snippet ?? "").decodingHTMLEntities,
             date: Self.date(last?.internalDate),
             unread: hasLabel("UNREAD"), starred: hasLabel("STARRED"),
-            messageCount: msgs.count, outbound: isSent, draft: isDraft, gmailId: gid,
+            messageCount: msgs.count, archived: isArchived, trashed: isTrash,
+            outbound: isSent, draft: isDraft, gmailId: gid,
             fromEmail: Self.email(partyField),
             lastMessageId: header("message-id").nilIfEmpty,
             references: header("references").nilIfEmpty)
@@ -236,6 +240,16 @@ struct GmailSource: MailSource {
     }
 
     static func stableId(_ gid: String) -> Int { Int(gid.suffix(15), radix: 16) ?? abs(gid.hashValue) }
+    /// Caelis label→folder projection. Priority: TRASH > SPAM > DRAFT > SENT > INBOX > archive.
+    static func folderFromLabels(_ labels: [String]) -> String {
+        func has(_ l: String) -> Bool { labels.contains(l) }
+        if has("TRASH")  { return "trash" }
+        if has("SPAM")   { return "spam" }
+        if has("DRAFT")  { return "drafts" }
+        if has("SENT")   { return "sent" }
+        if has("INBOX")  { return "inbox" }
+        return "archive"
+    }
     static func date(_ internalDate: String?) -> Date {
         guard let ms = internalDate.flatMap(Double.init) else { return Date() }
         return Date(timeIntervalSince1970: ms / 1000)

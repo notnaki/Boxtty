@@ -129,7 +129,15 @@ enum SelfCheck {
         check(parsed.count == 2, "batch: two JSON payloads recovered")
         check(parsed.first?.contains("\"id\":\"t1\"") == true, "batch: first payload is the thread JSON")
 
-        print(failures == 0 ? "selfcheck: OK" : "selfcheck: \\(failures) FAILED")
+        // ── T1: Caelis label->folder projection (TRASH > SPAM > DRAFT > SENT > INBOX > archive) ──
+        check(GmailSource.folderFromLabels(["INBOX", "UNREAD"]) == "inbox", "folders: INBOX -> inbox")
+        check(GmailSource.folderFromLabels(["SENT"]) == "sent", "folders: SENT -> sent")
+        check(GmailSource.folderFromLabels(["TRASH", "INBOX"]) == "trash", "folders: TRASH wins over INBOX")
+        check(GmailSource.folderFromLabels(["DRAFT", "SENT"]) == "drafts", "folders: DRAFT wins over SENT")
+        check(GmailSource.folderFromLabels(["SPAM", "INBOX"]) == "spam", "folders: SPAM wins over INBOX")
+        check(GmailSource.folderFromLabels(["CATEGORY_PERSONAL"]) == "archive", "folders: no system label -> archive")
+
+        print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }
 }
