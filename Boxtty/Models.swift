@@ -97,6 +97,23 @@ enum MailboxScope: Hashable {
 
 extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
 
+struct ScheduledItem: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var to: String; var cc: String = ""; var bcc: String = ""
+    var subject: String; var body: String
+    var inReplyTo: String? = nil; var references: String? = nil; var threadId: String? = nil
+    var sendAt: Date
+    static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/scheduled.json") }
+    static func load() -> [ScheduledItem] {
+        guard let d = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([ScheduledItem].self, from: d)) ?? []
+    }
+    static func save(_ items: [ScheduledItem]) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(items) { try? d.write(to: url) }
+    }
+}
+
 enum InboxCategory: String, CaseIterable, Identifiable {
     case all, primary, social, promotions, updates
     var id: String { rawValue }

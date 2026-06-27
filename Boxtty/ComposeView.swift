@@ -51,6 +51,17 @@ struct ComposeView: View {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
+                Menu {
+                    ForEach(SnoozePreset.allCases) { p in
+                        Button {
+                            state.scheduleSend(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
+                                               inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
+                                               threadGmailId: state.composeSeed.threadGmailId, at: p.date())
+                            dismiss()
+                        } label: { Label(p.label, systemImage: p.icon) }
+                    }
+                } label: { Image(systemName: "clock") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Send later")
                 Button {
                     state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                     inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,

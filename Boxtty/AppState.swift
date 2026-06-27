@@ -19,6 +19,9 @@ final class AppState: ObservableObject {
 
     var selectedThreadId: Int? { panes.indices.contains(focusedPane) ? panes[focusedPane] : nil }
 
+    @Published var scheduled: [ScheduledItem] = ScheduledItem.load()
+    @Published var scheduledOpen = false
+    private var scheduleTimer: Timer?
     @Published var composeOpen = false
     @Published var paletteOpen = false
     @Published var connectOpen = false
@@ -50,6 +53,38 @@ final class AppState: ObservableObject {
         hydrated = true
         cursorId = visibleThreads.first?.id
         updateDockBadge()
+        if persisted { startScheduler() }
+    }
+    func scheduleSend(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
+                      inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, at sendAt: Date) {
+        scheduled.append(ScheduledItem(to: to.trimmingCharacters(in: .whitespaces), cc: cc, bcc: bcc, subject: subject, body: body,
+                                       inReplyTo: inReplyTo, references: references, threadId: threadGmailId, sendAt: sendAt))
+        ScheduledItem.save(scheduled)
+        toast = Toast(text: "scheduled for \(shortTime(sendAt))", undoable: false)
+    }
+    func cancelScheduled(_ id: UUID) { scheduled.removeAll { $0.id == id }; ScheduledItem.save(scheduled) }
+    private func startScheduler() {
+        scheduleTimer?.invalidate()
+        scheduleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.fireDueScheduled() }
+        }
+        fireDueScheduled()
+    }
+    private func fireDueScheduled() {
+        let now = Date()
+        let due = scheduled.filter { $0.sendAt <= now }
+        guard !due.isEmpty else { return }
+        let from = accounts.first?.email ?? ""
+        for item in due {
+            let msg = Outgoing(to: item.to, cc: item.cc, bcc: item.bcc, subject: item.subject, body: item.body,
+                               htmlBody: GmailSource.plainToHTML(item.body), from: from,
+                               inReplyTo: item.inReplyTo, references: item.references, threadId: item.threadId)
+            Task { try? await source.send(msg) }
+        }
+        let dueIds = Set(due.map(\.id))
+        scheduled.removeAll { dueIds.contains($0.id) }
+        ScheduledItem.save(scheduled)
+        if isConnected { reload() }
     }
     private func onThreadsChanged() {
         guard hydrated else { return }
