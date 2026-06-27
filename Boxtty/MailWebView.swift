@@ -11,7 +11,7 @@ struct MailWebView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let web = ScrollPassthroughWebView(frame: .zero, configuration: WKWebViewConfiguration())
         web.navigationDelegate = context.coordinator
         web.setValue(false, forKey: "drawsBackground")   // transparent over the canvas
         web.loadHTMLString(Self.wrap(html), baseURL: nil)
@@ -40,6 +40,13 @@ struct MailWebView: NSViewRepresentable {
           pre{white-space:pre-wrap;}
         </style></head><body>\(html)</body></html>
         """
+    }
+
+    /// The message is rendered at its full content height inside the reading pane's
+    /// ScrollView, so the web view never needs to scroll itself — forward wheel events
+    /// to the enclosing scroll view so the reading pane scrolls normally over HTML mail.
+    final class ScrollPassthroughWebView: WKWebView {
+        override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
