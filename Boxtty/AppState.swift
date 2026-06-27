@@ -73,14 +73,27 @@ final class AppState: ObservableObject {
     @Published var bodies: [Int: [Message]] = [:]
 
     private var lastHistoryId: String?
+    private var pendingGids = Set<String>()   // gmailIds with an in-flight optimistic mutation
+    private var reloading = false
+    private var reloadPending = false
     func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; reload() }
+    private func clearExpiredSnoozes() {
+        let now = Date()
+        for i in threads.indices { if let s = threads[i].snoozedUntil, s <= now { threads[i].snoozedUntil = nil } }
+    }
     func reload() {
+        if reloading { reloadPending = true; return }   // coalesce concurrent IDLE / poll / manual reloads
+        reloading = true
         loading = true
         Task {
-            defer { loading = false }
+            defer { loading = false; reloading = false; if reloadPending { reloadPending = false; reload() } }
             // cheap path: ask Gmail whether anything changed before refetching everything
             if isConnected, let h = lastHistoryId, let res = try? await source.changesSince(h) {
-                if !res.changed { if let nh = res.newHistoryId { lastHistoryId = nh }; return }
+                if !res.changed {
+                    if let nh = res.newHistoryId { lastHistoryId = nh }
+                    clearExpiredSnoozes()   // the cheap path must still drop snoozes that have come due
+                    return
+                }
             }
             guard let fresh = try? await source.loadThreads() else { return }
             let now = Date()
@@ -88,9 +101,21 @@ final class AppState: ObservableObject {
                 if let g = t.gmailId, let s = t.snoozedUntil, s > now { d[g] = s }   // expired snoozes drop back to inbox
             }
             let oldById = Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let localByGid = Dictionary(threads.compactMap { t in t.gmailId.map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
             var merged = fresh
+            // a thread we optimistically deleted but the server hasn't dropped yet — keep it gone
+            merged.removeAll { m in m.gmailId.map { pendingGids.contains($0) && localByGid[$0] == nil } ?? false }
             for i in merged.indices {
                 if let g = merged[i].gmailId, let s = snoozed[g] { merged[i].snoozedUntil = s }
+                // an in-flight optimistic change hasn't landed on the server yet ⇒ keep the local flags so a
+                // mid-flight reload doesn't visually revert it (thread popping back into inbox, star flipping back)
+                if let g = merged[i].gmailId, pendingGids.contains(g), let local = localByGid[g] {
+                    merged[i].unread = local.unread
+                    merged[i].starred = local.starred
+                    merged[i].archived = local.archived
+                    merged[i].trashed = local.trashed
+                    merged[i].snoozedUntil = local.snoozedUntil
+                }
             }
             // drop cached bodies whose thread changed (new reply, etc.) or vanished — else reopening shows stale messages
             for t in merged where bodies[t.id] != nil {
@@ -127,7 +152,8 @@ final class AppState: ObservableObject {
     }
     private func remote(_ id: Int, _ op: @escaping (String) async throws -> Void) {
         guard let gid = threads.first(where: { $0.id == id })?.gmailId else { return }
-        Task { try? await op(gid) }
+        pendingGids.insert(gid)
+        Task { defer { pendingGids.remove(gid) }; try? await op(gid) }
     }
 
     private var pollTimer: Timer?
@@ -359,9 +385,14 @@ final class AppState: ObservableObject {
         toast = Toast(text: "restored to inbox", undoable: true)
     }
     func deleteForever(_ id: Int) {
+        let gid = threads.first(where: { $0.id == id })?.gmailId
         snapshot(); advanceSelectionAwayFrom(id)
         threads.removeAll { $0.id == id }
-        toast = Toast(text: "deleted", undoable: true)
+        if let gid {
+            pendingGids.insert(gid)
+            Task { defer { pendingGids.remove(gid) }; try? await source.deleteThread(gid) }
+        }
+        toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
     // ── multi-select ──────────────────────────────────────────────────────
@@ -377,7 +408,8 @@ final class AppState: ObservableObject {
         for id in ids { if let i = index(id) { op(&threads[i]) } }
         if let remoteOp {
             let gids = ids.compactMap { id in threads.first { $0.id == id }?.gmailId }
-            Task { for g in gids { try? await remoteOp(g) } }
+            gids.forEach { pendingGids.insert($0) }
+            Task { for g in gids { defer { pendingGids.remove(g) }; try? await remoteOp(g) } }
         }
         clearSelection()
         toast = Toast(text: "\(label) \(ids.count)", undoable: true)

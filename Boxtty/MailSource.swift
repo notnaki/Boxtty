@@ -28,6 +28,7 @@ protocol MailSource: Sendable {
     func untrash(_ gmailId: String) async throws
     func send(_ msg: Outgoing) async throws
     func saveDraft(_ msg: Outgoing) async throws
+    func deleteThread(_ gmailId: String) async throws
     // incremental sync cursor (Gmail historyId); default impls make it optional for sources that don't support it
     func currentHistoryId() async throws -> String?
     func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?)
@@ -38,6 +39,7 @@ extension MailSource {
     func changesSince(_ historyId: String) async throws -> (changed: Bool, newHistoryId: String?) { (true, nil) }
     func attachmentData(messageId: String, attachmentId: String) async throws -> Data { Data() }
     func saveDraft(_ msg: Outgoing) async throws {}
+    func deleteThread(_ gmailId: String) async throws {}
 }
 
 struct MockMailSource: MailSource {
