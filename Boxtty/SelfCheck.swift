@@ -232,6 +232,10 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        let nowRef = Date(timeIntervalSince1970: 1_700_000_000)
+        check(shortTime(nowRef.addingTimeInterval(-30), now: nowRef) == "now", "time: <1m reads 'now'")
+        check(shortTime(nowRef.addingTimeInterval(-300), now: nowRef) == "5m", "time: 5 minutes reads '5m'")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

@@ -226,12 +226,19 @@ func humanSize(_ bytes: Int) -> String {
     return "\(bytes) B"
 }
 
-func shortTime(_ date: Date) -> String {
+func shortTime(_ date: Date, now: Date = Date()) -> String {
     let cal = Calendar.current
+    let secs = now.timeIntervalSince(date)
+    if secs >= 0 && secs < 60 { return "now" }
+    if secs >= 60 && secs < 3600 { return "\(Int(secs / 60))m" }
     let f = DateFormatter()
     if cal.isDateInToday(date) {
         f.dateFormat = "h:mm a"
-    } else if cal.isDate(date, equalTo: .now, toGranularity: .year) {
+    } else if cal.isDateInYesterday(date) {
+        return "Yesterday"
+    } else if cal.isDate(date, equalTo: now, toGranularity: .weekOfYear) {
+        f.dateFormat = "EEE"                 // within this week ⇒ weekday name
+    } else if cal.isDate(date, equalTo: now, toGranularity: .year) {
         f.dateFormat = "MMM d"
     } else {
         f.dateFormat = "MMM d, yyyy"
