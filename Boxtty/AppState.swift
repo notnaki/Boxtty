@@ -25,6 +25,7 @@ final class AppState: ObservableObject {
     @Published var snoozePickerOpen = false
     @Published var snoozePickerFor: Int?
     @Published var focusSearchTick = 0
+    @Published var helpOpen = false
     @Published var rules: [MailRule] = MailRule.load()
     @Published var filtersOpen = false
     @Published var aiOpen = false
