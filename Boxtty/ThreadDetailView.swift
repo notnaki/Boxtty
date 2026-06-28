@@ -20,7 +20,15 @@ struct ThreadDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(thread.subject).font(Theme.mono(19, .semibold)).foregroundStyle(Theme.text)
-                            .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 16)
+                            .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 6)
+                        if state.accounts.count > 1, let email = state.accountEmail(thread.accountId) {
+                            HStack(spacing: 6) {
+                                Circle().fill(Theme.accountTint(thread.accountId)).frame(width: 7, height: 7)
+                                Text(email).font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                            }.padding(.horizontal, 28).padding(.bottom, 14)
+                        } else {
+                            Color.clear.frame(height: 10)
+                        }
                         let msgs = state.bodies[thread.id] ?? []
                         ForEach(Array(msgs.enumerated()), id: \.element.id) { i, msg in
                             MessageBlock(message: msg, startExpanded: i == 0, expandTick: expandTick, expandTarget: expandTarget)
