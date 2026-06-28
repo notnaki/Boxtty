@@ -706,10 +706,13 @@ final class AppState: ObservableObject {
     }
 
     func emptyTrash() {
-        let gids = threads.filter { $0.trashed }.compactMap(\.gmailId)
-        threads.removeAll { $0.trashed }
+        var ts = threads.filter { $0.trashed }
+        if case .account(let id) = scope { ts = ts.filter { $0.accountId == id } }   // only the scoped account's trash
+        let victims = Set(ts.map(\.id))
+        let gids = ts.compactMap(\.gmailId)
+        threads.removeAll { victims.contains($0.id) }
         Task { for g in gids { try? await source.deleteThread(g) } }
-        toast = Toast(text: "trash emptied", undoable: false)
+        toast = Toast(text: "trash emptied (\(gids.count))", undoable: false)
     }
 
     func markSpam(_ id: Int) {
