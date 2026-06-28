@@ -70,7 +70,10 @@ struct ThreadListView: View {
     private func header(count: Int) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
+                HStack(spacing: 7) {
+                    Text(title).font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
+                    if state.loading || state.caching { ProgressView().controlSize(.small).scaleEffect(0.7) }
+                }
                 Text("\(count) CONVERSATIONS").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
             }
             Spacer()
