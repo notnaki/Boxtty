@@ -11,6 +11,9 @@ struct HelpView: View {
             ("/", "search"), ("⌘K", "command palette"), ("⌘A", "select all"), ("⌘R", "refresh"),
             ("⌘N", "compose"), ("⌘B", "toggle sidebar"), ("⌘0", "all inboxes"),
             ("⌫", "trash"), ("⇧⌘D", "density"), ("⌘Z", "undo"), ("swipe ⟷", "switch account"),
+            ("⌘1–9", "jump to account"), ("⌘F", "search"), ("gg / G", "top / bottom"),
+            ("Tab / ⇧Tab", "cycle panes"), ("⌘D", "split pane"), ("⌘[ / ⌘]", "back / next pane"),
+            ("⌘⇧A", "attach (compose)"), ("?", "this help"),
         ]
         return r
     }
