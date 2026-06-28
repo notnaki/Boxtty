@@ -22,7 +22,8 @@ struct SidebarView: View {
                 SectionHeader("accounts")
                 ForEach(state.accounts) { acc in
                     NavRow(icon: acc.provider == .gmail ? "envelope" : "envelope.badge",
-                           label: acc.email, selected: state.scope == .account(acc.id)) {
+                           label: acc.email, selected: state.scope == .account(acc.id),
+                           badge: state.accountUnread(acc.id), tintDot: Theme.accountTint(acc.id)) {
                         state.go(scope: .account(acc.id))
                     }
                 }
@@ -102,14 +103,19 @@ private struct NavRow: View {
     let label: String
     var selected: Bool = false
     var badge: Int = 0
+    var tintDot: Color? = nil
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 RoundedRectangle(cornerRadius: 1).fill(selected ? config.accent : .clear).frame(width: 2, height: 14)
-                Image(systemName: icon).font(.system(size: 12.5, weight: .regular))
-                    .foregroundStyle(selected ? Theme.text : Theme.muted).frame(width: 16)
+                if let d = tintDot {
+                    Circle().fill(d).frame(width: 8, height: 8).frame(width: 16)
+                } else {
+                    Image(systemName: icon).font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(selected ? Theme.text : Theme.muted).frame(width: 16)
+                }
                 Text(label).font(Theme.mono(12, selected ? .medium : .regular))
                     .foregroundStyle(selected ? Theme.text : Theme.body).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
