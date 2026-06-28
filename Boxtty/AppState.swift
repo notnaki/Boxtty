@@ -98,6 +98,18 @@ final class AppState: ObservableObject {
         toast = Toast(text: "scheduled for \(shortTime(sendAt))", undoable: false)
     }
     func cancelScheduled(_ id: UUID) { scheduled.removeAll { $0.id == id }; ScheduledItem.save(scheduled) }
+    @Published var aiTestResult: String?
+    func testAI() {
+        let provider = AIProvider(rawValue: configRef?.aiProvider ?? "apple") ?? .apple
+        let key = configRef?.aiKey ?? ""
+        let base = configRef?.aiBaseUrl ?? ""
+        let model = (configRef?.aiModel).flatMap { $0.isEmpty ? nil : $0 } ?? provider.defaultModel
+        aiTestResult = "testing…"
+        Task { [weak self] in
+            do { _ = try await AIService.complete(kind: .summarize, content: "Reply with the single word OK.", provider: provider, key: key, baseURL: base, model: model); self?.aiTestResult = "✓ working" }
+            catch { self?.aiTestResult = "✕ " + error.localizedDescription }
+        }
+    }
     func runAI(_ kind: AIKind, _ thread: MailThread) {
         let provider = AIProvider(rawValue: configRef?.aiProvider ?? "apple") ?? .apple
         let key = configRef?.aiKey ?? ""

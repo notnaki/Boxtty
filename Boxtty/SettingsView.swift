@@ -176,6 +176,15 @@ struct SettingsView: View {
                                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
+                        row("connection") {
+                            HStack(spacing: 8) {
+                                Button(state.aiTestResult == "testing…" ? "testing…" : "test") { state.testAI() }
+                                    .buttonStyle(.bordered).tint(config.accent).font(Theme.mono(11)).disabled(state.aiTestResult == "testing…")
+                                if let r = state.aiTestResult, r != "testing…" {
+                                    Text(r).font(Theme.mono(10.5)).foregroundStyle(r.hasPrefix("✓") ? Color.green : Theme.muted).lineLimit(1)
+                                }
+                            }
+                        }
                     }
 
                     Divider().overlay(Theme.lineSoft)
