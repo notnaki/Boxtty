@@ -58,6 +58,17 @@ struct ThreadDetailView: View {
                     .frame(width: 30, height: 30).contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("AI assist")
+            if !state.labelNames.isEmpty {
+                Menu {
+                    ForEach(state.labelNames.sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { _, name in
+                        Button(name) { state.applyLabelToThread(thread, name: name) }
+                    }
+                } label: {
+                    Image(systemName: "tag").font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Apply label")
+            }
             iconButton(thread.starred ? "star.fill" : "star", help: "Star (s)", active: thread.starred) { state.toggleStar(thread.id) }
             iconButton(thread.unread ? "envelope.badge" : "envelope.open", help: "Toggle read (u)") { state.toggleRead(thread.id) }
             if thread.snoozedUntil != nil {

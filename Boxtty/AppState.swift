@@ -710,6 +710,15 @@ let nc = UNUserNotificationCenter.current()
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
+    func applyLabelToThread(_ t: MailThread, name: String) {
+        guard let g = t.gmailId else { return }
+        toast = Toast(text: "labeled \(name)", undoable: false)
+        Task { [weak self] in
+            try? await self?.source.applyLabel(g, name: name)
+            self?.reload()   // refetch so the chip shows (labels are stored as IDs)
+        }
+    }
+
     func emptyTrash() {
         var ts = threads.filter { $0.trashed }
         if case .account(let id) = scope { ts = ts.filter { $0.accountId == id } }   // only the scoped account's trash
