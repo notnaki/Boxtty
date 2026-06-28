@@ -166,26 +166,33 @@ final class AppState: ObservableObject {
         let now = Date()
         let due = scheduled.filter { $0.sendAt <= now && !sendingScheduled.contains($0.id) }
         guard !due.isEmpty else { return }
+        for item in due { dispatchScheduled(item) }
+    }
+    /// Send one scheduled item now (manual "send now" or a due tick). Removes it only on success.
+    private func dispatchScheduled(_ item: ScheduledItem) {
+        guard !sendingScheduled.contains(item.id) else { return }   // in-flight guard ⇒ no double-fire
+        sendingScheduled.insert(item.id)
         let from = accounts.first?.email ?? ""
-        for item in due {
-            sendingScheduled.insert(item.id)   // in-flight guard ⇒ the next tick can't re-fire a slow send
-            let msg = Outgoing(to: item.to, cc: item.cc, bcc: item.bcc, subject: item.subject, body: item.body,
-                               htmlBody: composeHTML(item.body), from: from,
-                               inReplyTo: item.inReplyTo, references: item.references, threadId: item.threadId)
-            Task { [weak self] in
-                do {
-                    try await self?.source.send(msg)
-                    guard let self else { return }
-                    self.scheduled.removeAll { $0.id == item.id }   // remove only on success ⇒ no silent loss
-                    self.sendingScheduled.remove(item.id)
-                    ScheduledItem.save(self.scheduled)
-                    self.reload()
-                } catch {
-                    self?.sendingScheduled.remove(item.id)   // keep it; retry next tick
-                    self?.toast = Toast(text: "scheduled send failed — will retry", undoable: false)
-                }
+        let msg = Outgoing(to: item.to, cc: item.cc, bcc: item.bcc, subject: item.subject, body: item.body,
+                           htmlBody: composeHTML(item.body), from: from,
+                           inReplyTo: item.inReplyTo, references: item.references, threadId: item.threadId)
+        Task { [weak self] in
+            do {
+                try await self?.source.send(msg)
+                guard let self else { return }
+                self.scheduled.removeAll { $0.id == item.id }
+                self.sendingScheduled.remove(item.id)
+                ScheduledItem.save(self.scheduled)
+                self.reload()
+            } catch {
+                self?.sendingScheduled.remove(item.id)
+                self?.toast = Toast(text: "scheduled send failed — will retry", undoable: false)
             }
         }
+    }
+    func sendScheduledNow(_ id: UUID) {
+        guard isConnected, let item = scheduled.first(where: { $0.id == id }) else { return }
+        dispatchScheduled(item)
     }
     private func onThreadsChanged() {
         guard hydrated else { return }

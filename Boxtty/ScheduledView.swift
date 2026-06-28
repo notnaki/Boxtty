@@ -33,9 +33,12 @@ struct ScheduledView: View {
                                     Text(fullTime(item.sendAt)).font(Theme.mono(10.5)).foregroundStyle(config.accent)
                                 }
                                 Spacer(minLength: 8)
+                                Button { state.sendScheduledNow(item.id) } label: {
+                                    Text("send now").font(Theme.mono(11)).foregroundStyle(config.accent)
+                                }.buttonStyle(.plain).disabled(!state.isConnected)
                                 Button { state.cancelScheduled(item.id) } label: {
                                     Text("cancel").font(Theme.mono(11)).foregroundStyle(Theme.muted)
-                                }.buttonStyle(.plain)
+                                }.buttonStyle(.plain).padding(.leading, 8)
                             }
                             .padding(.horizontal, 18).padding(.vertical, 11)
                             Divider().overlay(Theme.lineSoft)
