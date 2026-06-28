@@ -151,7 +151,10 @@ private struct MessageBlock: View {
                             if expanded { Text(message.fromEmail).font(Theme.mono(11)).foregroundStyle(Theme.faint) }
                         }
                         if expanded {
-                            Text("to \(message.to.joined(separator: ", "))").font(Theme.mono(11)).foregroundStyle(Theme.faint)
+                            Text("to \(message.to.joined(separator: ", "))").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(2)
+                            if !message.cc.isEmpty {
+                                Text("cc \(message.cc.joined(separator: ", "))").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(2)
+                            }
                         } else {
                             Text(preview).font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
                         }
