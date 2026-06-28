@@ -35,6 +35,7 @@ struct RootView: View {
             switch p.characters {
             case "a": state.selectAllVisible(); return .handled
             case "r": state.reload();           return .handled
+            case "f": state.focusSearchTick += 1; return .handled
             default:  return .ignored
             }
         }
