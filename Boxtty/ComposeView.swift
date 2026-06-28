@@ -144,6 +144,7 @@ struct ComposeView: View {
         }
         .frame(width: 560, height: 520)
         .background(Theme.elevated)
+        .onExitCommand { tryClose() }
         .confirmationDialog("Discard this message?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
