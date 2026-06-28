@@ -63,6 +63,8 @@ struct ThreadDetailView: View {
                     ForEach(SnoozePreset.allCases) { p in
                         Button { state.snooze(thread.id, until: p.date()) } label: { Label(p.label, systemImage: p.icon) }
                     }
+                    Divider()
+                    Button { state.snoozePickerFor = thread.id; state.snoozePickerOpen = true } label: { Label("pick date & time…", systemImage: "calendar") }
                 } label: {
                     Image(systemName: "moon.zzz").font(.system(size: 14)).foregroundStyle(Theme.muted)
                         .frame(width: 30, height: 30).contentShape(Rectangle())

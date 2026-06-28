@@ -151,6 +151,7 @@ struct RootView: View {
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
         .sheet(isPresented: $state.settingsOpen) { SettingsView() }
+        .sheet(isPresented: $state.snoozePickerOpen) { SnoozePickerView() }
         .sheet(isPresented: $state.scheduledOpen) { ScheduledView() }
         .sheet(isPresented: $state.aiOpen) { AIResultView() }
         .sheet(isPresented: $state.filtersOpen) { FiltersView() }

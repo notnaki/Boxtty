@@ -22,6 +22,8 @@ final class AppState: ObservableObject {
 
     @Published var scheduled: [ScheduledItem] = ScheduledItem.load()
     @Published var scheduledOpen = false
+    @Published var snoozePickerOpen = false
+    @Published var snoozePickerFor: Int?
     @Published var rules: [MailRule] = MailRule.load()
     @Published var filtersOpen = false
     @Published var aiOpen = false
