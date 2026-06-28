@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ThreadDetailView: View {
     @EnvironmentObject var state: AppState
@@ -193,6 +194,13 @@ private struct MessageBlock: View {
                         }
                     }
                 }
+                if let lu = message.listUnsubscribe, let url = Self.unsubURL(lu) {
+                    Button { NSWorkspace.shared.open(url) } label: {
+                        HStack(spacing: 5) { Image(systemName: "nosign").font(.system(size: 9)); Text("unsubscribe").font(Theme.mono(10.5)) }
+                            .foregroundStyle(Theme.muted).padding(.horizontal, 8).padding(.vertical, 3)
+                            .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+                    }.buttonStyle(.plain).padding(.top, 4).help("unsubscribe from this sender")
+                }
                 if !message.attachments.isEmpty { attachmentRow }
             }
         }
@@ -218,7 +226,14 @@ private struct MessageBlock: View {
     }
 
     /// Split a plain-text body at the quote boundary (ported from Caelis mime::split_quoted).
-    static func splitQuote(_ text: String) -> (String, String?) {
+    static func unsubURL(_ header: String) -> URL? {
+        let parts = header.components(separatedBy: ",")
+        func clean(_ p: String) -> String { p.trimmingCharacters(in: CharacterSet(charactersIn: " <>\t")) }
+        if let https = parts.map(clean).first(where: { $0.hasPrefix("http") }) { return URL(string: https) }
+        if let mail = parts.map(clean).first(where: { $0.hasPrefix("mailto:") }) { return URL(string: mail) }
+        return nil
+    }
+        static func splitQuote(_ text: String) -> (String, String?) {
         let lines = text.components(separatedBy: "\n")
         for (i, raw) in lines.enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
