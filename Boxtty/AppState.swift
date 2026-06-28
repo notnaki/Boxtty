@@ -26,6 +26,8 @@ final class AppState: ObservableObject {
     @Published var scheduledOpen = false
     @Published var snoozePickerOpen = false
     @Published var snoozePickerFor: Int?
+    @Published var newLabelOpen = false
+    @Published var newLabelThread: Int?
     @Published var focusSearchTick = 0
     @Published var helpOpen = false
     @Published var recentSearches: [String] = (UserDefaults.standard.array(forKey: "recentSearches") as? [String]) ?? []
@@ -710,6 +712,12 @@ let nc = UNUserNotificationCenter.current()
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
+    func applyNewLabel(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, let tid = newLabelThread, let t = threads.first(where: { $0.id == tid }), let g = t.gmailId else { return }
+        toast = Toast(text: "labeled \(n)", undoable: false)
+        Task { [weak self] in try? await self?.source.applyLabel(g, name: n); self?.reload() }
+    }
     func toggleLabel(_ t: MailThread, id: String, name: String) {
         guard let g = t.gmailId else { return }
         let applied = t.labels.contains(id)

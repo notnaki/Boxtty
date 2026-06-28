@@ -162,12 +162,14 @@ struct RootView: View {
         .onChange(of: state.filtersOpen) { if !state.filtersOpen { keyFocus = true } }
         .onChange(of: state.snoozePickerOpen) { if !state.snoozePickerOpen { keyFocus = true } }
         .onChange(of: state.helpOpen) { if !state.helpOpen { keyFocus = true } }
+        .onChange(of: state.newLabelOpen) { if !state.newLabelOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
         .sheet(isPresented: $state.settingsOpen) { SettingsView() }
         .sheet(isPresented: $state.snoozePickerOpen) { SnoozePickerView() }
         .sheet(isPresented: $state.helpOpen) { HelpView() }
+        .sheet(isPresented: $state.newLabelOpen) { NewLabelView() }
         .sheet(isPresented: $state.scheduledOpen) { ScheduledView() }
         .sheet(isPresented: $state.aiOpen) { AIResultView() }
         .sheet(isPresented: $state.filtersOpen) { FiltersView() }

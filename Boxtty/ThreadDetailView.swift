@@ -65,6 +65,8 @@ struct ThreadDetailView: View {
                             if thread.labels.contains(id) { Label(name, systemImage: "checkmark") } else { Text(name) }
                         }
                     }
+                    Divider()
+                    Button { state.newLabelThread = thread.id; state.newLabelOpen = true } label: { Label("new label…", systemImage: "plus") }
                 } label: {
                     Image(systemName: "tag").font(.system(size: 14)).foregroundStyle(Theme.muted)
                         .frame(width: 30, height: 30).contentShape(Rectangle())
