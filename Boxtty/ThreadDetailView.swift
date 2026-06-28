@@ -4,6 +4,8 @@ struct ThreadDetailView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
     var threadId: Int? = nil
+    @State private var expandTick = 0
+    @State private var expandTarget = true
 
     private var resolved: MailThread? {
         if let id = threadId { return state.threads.first { $0.id == id } }
@@ -21,7 +23,7 @@ struct ThreadDetailView: View {
                             .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 16)
                         let msgs = state.bodies[thread.id] ?? []
                         ForEach(Array(msgs.enumerated()), id: \.element.id) { i, msg in
-                            MessageBlock(message: msg, startExpanded: i == 0)
+                            MessageBlock(message: msg, startExpanded: i == 0, expandTick: expandTick, expandTarget: expandTarget)
                             Divider().overlay(Theme.line)
                         }
                         if msgs.isEmpty {
@@ -44,6 +46,8 @@ struct ThreadDetailView: View {
             iconButton("chevron.left", help: "Close pane (⌘[)") {
                 if let id = threadId { state.closePaneByThread(id) } else { state.back() }
             }
+            iconButton(expandTarget ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
+                       help: expandTarget ? "Collapse all" : "Expand all") { expandTarget.toggle(); expandTick += 1 }
             Spacer()
             Menu {
                 ForEach(AIKind.allCases) { k in
@@ -105,7 +109,12 @@ private struct MessageBlock: View {
     @State private var webHeight: CGFloat = 120   // closer to a typical message ⇒ less load-time height jump
     @State private var showImages = false
     @State private var showQuoted = false
-    init(message: Message, startExpanded: Bool = true) { self.message = message; _expanded = State(initialValue: startExpanded) }
+    var expandTick: Int = 0
+    var expandTarget: Bool = true
+    init(message: Message, startExpanded: Bool = true, expandTick: Int = 0, expandTarget: Bool = true) {
+        self.message = message; self.expandTick = expandTick; self.expandTarget = expandTarget
+        _expanded = State(initialValue: startExpanded)
+    }
     private var preview: String { message.bodyText.split(separator: "\n").first.map(String.init) ?? "" }
 
     var body: some View {
@@ -157,6 +166,7 @@ private struct MessageBlock: View {
             }
         }
         .padding(.horizontal, 28).padding(.vertical, expanded ? 18 : 11)
+        .onChange(of: expandTick) { if expandTick > 0 { withAnimation(.easeOut(duration: 0.15)) { expanded = expandTarget } } }
     }
 
     private var imageBar: some View {
