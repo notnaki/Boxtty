@@ -212,6 +212,18 @@ enum SelfCheck {
         check(AggregateSource.split("2\u{1}abc")?.0 == 2 && AggregateSource.split("2\u{1}abc")?.1 == "abc", "multi: split decodes account + id")
         check(AggregateSource.split("noprefix") == nil, "multi: unprefixed id has no account")
 
+        // ── contact autocomplete ──
+        check(ContactBook.parse("Ada Lovelace <ada@x.io>") == ("Ada Lovelace", "ada@x.io"), "contacts: parse name <email>")
+        check(ContactBook.parse("bare@x.io") == ("", "bare@x.io"), "contacts: parse bare email")
+        let cb = ContactBook()
+        cb.remember(name: "Ada Lovelace", email: "ada@x.io")
+        cb.remember(name: "Adam", email: "adam@y.io")
+        check(cb.suggest("ada").first?.email == "ada@x.io", "contacts: prefix match ranks first")
+        check(cb.suggest("ada", excluding: ["ada@x.io"]).first?.email == "adam@y.io", "contacts: excludes already-entered")
+        check(cb.suggest("zzz").isEmpty, "contacts: no match is empty")
+        check(Contact(name: "Ada", email: "ada@x.io").formatted == "Ada <ada@x.io>", "contacts: formatted name <email>")
+        check(Contact(name: "", email: "ada@x.io").formatted == "ada@x.io", "contacts: formatted bare email")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

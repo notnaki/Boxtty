@@ -13,6 +13,9 @@ struct ComposeView: View {
     @State private var messageBody = ""
     @State private var loaded = false
 
+    // ponytail: hardcoded sign-offs; move to config.toml if people want their own
+    private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -23,20 +26,33 @@ struct ComposeView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider().overlay(Theme.lineSoft)
             VStack(spacing: 0) {
-                field("to", text: $to, trailing: {
+                RecipientField(label: "to", text: $to) {
                     if !showCcBcc {
                         Button("cc/bcc") { showCcBcc = true }.buttonStyle(.plain).font(Theme.mono(11)).foregroundStyle(config.accent)
                     }
-                })
+                }.zIndex(3)
                 if showCcBcc {
                     Divider().overlay(Theme.lineSoft).padding(.leading, 16)
-                    field("cc", text: $cc)
+                    RecipientField(label: "cc", text: $cc).zIndex(2)
                     Divider().overlay(Theme.lineSoft).padding(.leading, 16)
-                    field("bcc", text: $bcc)
+                    RecipientField(label: "bcc", text: $bcc).zIndex(1)
                 }
                 Divider().overlay(Theme.lineSoft).padding(.leading, 16)
                 field("subject", text: $subject)
             }
+            Divider().overlay(Theme.lineSoft)
+            // shorthand snippet bar
+            HStack(spacing: 6) {
+                ForEach(snippets, id: \.self) { s in
+                    Button { insert(s) } label: {
+                        Text(s.trimmingCharacters(in: .whitespaces)).font(Theme.mono(10.5))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Theme.surface2.opacity(0.6), in: Capsule())
+                    }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14).padding(.vertical, 7)
             Divider().overlay(Theme.lineSoft)
             TextEditor(text: $messageBody).font(Theme.mono(12.5)).foregroundStyle(Theme.body)
                 .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
@@ -74,7 +90,7 @@ struct ComposeView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 560, height: 520)
         .background(Theme.elevated)
         .onAppear {
             guard !loaded else { return }
@@ -82,6 +98,13 @@ struct ComposeView: View {
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
             showCcBcc = !cc.isEmpty || !bcc.isEmpty; loaded = true
         }
+    }
+
+    /// Append a snippet (TextEditor has no caret binding before macOS 15).
+    // ponytail: append-at-end; switch to TextSelection insertion if we ever bump the target to 15+
+    private func insert(_ s: String) {
+        let sep = messageBody.isEmpty || messageBody.hasSuffix("\n") || messageBody.hasSuffix(" ") ? "" : "\n"
+        messageBody += sep + s
     }
 
     @ViewBuilder
@@ -92,5 +115,71 @@ struct ComposeView: View {
             trailing()
         }
         .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+}
+
+/// A recipient field with remembered-contact autocomplete (matches name or email).
+private struct RecipientField<Trailing: View>: View {
+    let label: String
+    @Binding var text: String
+    @ViewBuilder var trailing: () -> Trailing
+    @FocusState private var focused: Bool
+    @State private var sel = 0
+
+    init(label: String, text: Binding<String>, @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }) {
+        self.label = label; self._text = text; self.trailing = trailing
+    }
+
+    private var tokens: [String] { text.components(separatedBy: ",") }
+    private var token: String { (tokens.last ?? "").trimmingCharacters(in: .whitespaces) }
+    private var entered: Set<String> {
+        Set(tokens.dropLast().map { ContactBook.parse($0).email.lowercased() }.filter { !$0.isEmpty })
+    }
+    private var matches: [Contact] { focused ? ContactBook.shared.suggest(token, excluding: entered) : [] }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label).font(Theme.mono(11)).foregroundStyle(Theme.faint).frame(width: 52, alignment: .leading)
+            TextField("", text: $text).textFieldStyle(.plain).font(Theme.mono(12.5)).focused($focused)
+                .onChange(of: token) { sel = 0 }
+                .onKeyPress(.downArrow) { guard !matches.isEmpty else { return .ignored }; sel = min(sel + 1, matches.count - 1); return .handled }
+                .onKeyPress(.upArrow)   { guard !matches.isEmpty else { return .ignored }; sel = max(sel - 1, 0); return .handled }
+                .onKeyPress(.return)    { guard !matches.isEmpty else { return .ignored }; complete(matches[sel]); return .handled }
+                .onKeyPress(.tab)       { guard !matches.isEmpty else { return .ignored }; complete(matches[sel]); return .handled }
+            trailing()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+        .overlay(alignment: .topLeading) {
+            if !matches.isEmpty { dropdown.offset(x: 60, y: 34) }
+        }
+    }
+
+    private var dropdown: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(matches.enumerated()), id: \.element.id) { i, c in
+                HStack(spacing: 8) {
+                    if !c.name.isEmpty {
+                        Text(c.name).font(Theme.mono(11.5)).foregroundStyle(Theme.body)
+                    }
+                    Text(c.email).font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(i == sel ? Theme.accountTint(0).opacity(0.18) : .clear)
+                .contentShape(Rectangle())
+                .onTapGesture { complete(c) }
+            }
+        }
+        .frame(width: 320, alignment: .leading)
+        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.lineSoft, lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+    }
+
+    private func complete(_ c: Contact) {
+        var parts = text.components(separatedBy: ",")
+        parts[parts.count - 1] = " \(c.formatted)"
+        text = parts.joined(separator: ",") + ", "
+        sel = 0
     }
 }

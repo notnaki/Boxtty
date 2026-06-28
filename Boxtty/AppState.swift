@@ -230,6 +230,8 @@ final class AppState: ObservableObject {
                 }
             }
             notifyArrivals(merged)
+            for t in merged { if let e = t.fromEmail { ContactBook.shared.remember(name: t.sender, email: e) } }
+            ContactBook.shared.save()
             threads = merged
             exhausted.removeAll()   // fresh full load — older pages may exist again
             if isConnected {
@@ -739,6 +741,8 @@ final class AppState: ObservableObject {
     func send(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
               inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
+        for raw in "\(to),\(cc),\(bcc)".split(separator: ",") { ContactBook.shared.rememberRaw(String(raw)) }
+        ContactBook.shared.save()
         let msg = Outgoing(to: recipient, cc: cc, bcc: bcc, subject: subject, body: body,
                            htmlBody: composeHTML(body),
                            from: accounts.first?.email ?? "",
