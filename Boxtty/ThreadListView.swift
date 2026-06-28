@@ -14,6 +14,7 @@ struct ThreadListView: View {
             if state.folder == .inbox && state.search.isEmpty { categoryBar }
             if state.hasSelection { BulkBar() }
             Divider().overlay(Theme.line)
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if threads.isEmpty {
@@ -36,6 +37,8 @@ struct ThreadListView: View {
                     }
                 }
                 .padding(.top, 4)
+            }
+            .onChange(of: state.cursorId) { if let c = state.cursorId { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(c, anchor: .center) } } }
             }
             StatusBar(count: threads.count)
         }
