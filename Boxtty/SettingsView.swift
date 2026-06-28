@@ -50,6 +50,8 @@ struct SettingsView: View {
                                             .overlay(Circle().stroke(Theme.text, lineWidth: sameColor(color) ? 2 : 0))
                                     }.buttonStyle(.plain).help(name)
                                 }
+                                ColorPicker("", selection: $config.accent, supportsOpacity: false)
+                                    .labelsHidden().frame(width: 18, height: 18).help("custom colour")
                             }
                         }
                         row("density") {
