@@ -749,6 +749,16 @@ let nc = UNUserNotificationCenter.current()
     var hasSelection: Bool { !selectedIds.isEmpty }
     func toggleSelect(_ id: Int) { if selectedIds.contains(id) { selectedIds.remove(id) } else { selectedIds.insert(id) } }
     func selectAllVisible() { selectedIds = Set(visibleThreads.map(\.id)) }
+    func nextUnread() {
+        let list = visibleThreads
+        guard !list.isEmpty else { return }
+        let cur = list.firstIndex { $0.id == (selectedThreadId ?? cursorId) } ?? -1
+        for off in 1...list.count {
+            let i = (cur + off) % list.count
+            if list[i].unread { cursorId = list[i].id; open(list[i].id); return }
+        }
+        toast = Toast(text: "no unread here", undoable: false)
+    }
     func markVisibleRead() {
         let targets = visibleThreads.filter { $0.unread }
         for t in targets where index(t.id) != nil {
