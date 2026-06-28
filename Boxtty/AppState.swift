@@ -203,6 +203,10 @@ final class AppState: ObservableObject {
         if isConnected, let s = serverInboxUnread { return s }
         return threads.filter { Folder.inbox.contains($0) && $0.unread }.count
     }
+    /// Locally-known unread inbox count for one account (drives the switcher dot badges).
+    func accountUnread(_ id: Int) -> Int {
+        threads.filter { $0.accountId == id && Folder.inbox.contains($0) && $0.unread }.count
+    }
     private func adjustInboxUnread(_ delta: Int) {
         if let u = serverInboxUnread { serverInboxUnread = max(0, u + delta) }
     }
