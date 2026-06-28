@@ -18,6 +18,7 @@ struct ComposeView: View {
     @State private var importing = false
     @State private var initialBody = ""
     @State private var confirmDiscard = false
+    @State private var preview = false
 
     // ponytail: hardcoded sign-offs; move to config.toml if people want their own
     private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
@@ -63,6 +64,11 @@ struct ComposeView: View {
                     }.buttonStyle(.plain).foregroundStyle(Theme.muted)
                 }
                 Spacer()
+                if config.markdownCompose {
+                    Button { preview.toggle() } label: {
+                        Image(systemName: preview ? "pencil" : "eye").font(.system(size: 12)).foregroundStyle(preview ? config.accent : Theme.muted)
+                    }.buttonStyle(.plain).help(preview ? "edit" : "preview markdown")
+                }
                 Button { importing = true } label: {
                     Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(Theme.muted)
                 }.buttonStyle(.plain).help("attach files")
@@ -87,8 +93,16 @@ struct ComposeView: View {
                 .padding(.bottom, 6)
             }
             Divider().overlay(Theme.lineSoft)
-            TextEditor(text: $messageBody).font(Theme.mono(12.5)).foregroundStyle(Theme.body)
-                .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
+            if preview {
+                ScrollView {
+                    Text((try? AttributedString(markdown: messageBody, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(messageBody))
+                        .font(Theme.mono(12.5)).foregroundStyle(Theme.body).lineSpacing(4)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                }.frame(minHeight: 200)
+            } else {
+                TextEditor(text: $messageBody).font(Theme.mono(12.5)).foregroundStyle(Theme.body)
+                    .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
+            }
             Divider().overlay(Theme.lineSoft)
             HStack {
                 Button {
