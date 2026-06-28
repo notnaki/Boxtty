@@ -280,9 +280,11 @@ final class AppState: ObservableObject {
             if isConnected {
                 lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
                 serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
+                if configRef?.cacheAllOnConnect == true, !didAutoCache { didAutoCache = true; cacheAllMail() }
             }
         }
     }
+    private var didAutoCache = false
     func saveAttachment(_ att: MailAttachment, from message: Message) {
         guard let mid = message.gmailMessageId else { return }
         Task {

@@ -39,6 +39,7 @@ final class Config: ObservableObject {
     }
     // sync
     @Published var syncIdle: Bool = true
+    @Published var cacheAllOnConnect: Bool = false   // download the whole inbox after connecting
     @Published var pollSeconds: Int = 20
     // ai
     @Published var aiProvider: String = "apple"    // apple | anthropic | openai | gemini | ollama
@@ -105,6 +106,7 @@ final class Config: ObservableObject {
 
         [sync]
         idle = \(syncIdle)
+        cache_all = \(cacheAllOnConnect)
         poll_seconds = \(pollSeconds)
 
         [ai]
@@ -150,6 +152,7 @@ final class Config: ObservableObject {
         if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
         if let b = kv["compose.markdown"] { markdownCompose = (b == "true") }
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
+        if let b = kv["sync.cache_all"] { cacheAllOnConnect = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
         if let d = try? Data(contentsOf: Config.signaturesPath), let m = try? JSONDecoder().decode([String: String].self, from: d) { signatures = m }

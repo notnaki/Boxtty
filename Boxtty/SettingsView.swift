@@ -104,6 +104,7 @@ struct SettingsView: View {
 
                     section("sync") {
                         toggleRow("instant push (IMAP IDLE)", $config.syncIdle, "new mail appears instantly; off = poll only")
+                        toggleRow("cache all on connect", $config.cacheAllOnConnect, "download the whole inbox after connecting so search and tabs are complete")
                         row("cache all mail") {
                             Button(state.caching ? "caching…" : "cache now") { state.cacheAllMail() }
                                 .buttonStyle(.bordered).tint(config.accent).disabled(state.caching || !state.isConnected)
