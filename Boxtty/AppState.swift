@@ -320,6 +320,7 @@ final class AppState: ObservableObject {
         Task { if let msgs = try? await source.messages(for: thread) { bodies[thread.id] = msgs } }
     }
     func loadMore() {
+        guard search.isEmpty else { return }   // don't page the inbox underneath an active search
         guard isConnected, !loadingMore, !exhausted.contains(folder), let q = folder.gmailQuery else { return }
         let oldest = visibleThreads.last?.date ?? Date()
         loadingMore = true
@@ -519,7 +520,10 @@ final class AppState: ObservableObject {
             // searching is global (across all mail); prefer server results, local filter as instant feedback
             if isConnected, let sr = serverSearchResults { return sr.sorted { $0.date > $1.date } }
             let q = Self.parseSearch(search)
-            return threads.filter { q.isEmpty || q.matches($0) }.sorted { $0.date > $1.date }
+            // pure server query (to:/has:/before:…) has nothing to match locally — wait for the server
+            // instead of dumping the entire inbox.
+            if isConnected && !q.hasLocalCriteria { return [] }
+            return threads.filter { q.matches($0) }.sorted { $0.date > $1.date }
         }
         var list = threads.filter { folder.contains($0) }
         if folder == .inbox, inboxCategory != .all { list = list.filter { inboxCategory.matches($0.triage) } }
@@ -550,6 +554,7 @@ final class AppState: ObservableObject {
         // they don't leak into the local free-text match and blank the instant-feedback list.
         var serverOnly = false
         var isEmpty: Bool { text.isEmpty && from == nil && subject == nil && unread == nil && starred == nil && !serverOnly }
+        var hasLocalCriteria: Bool { !text.isEmpty || from != nil || subject != nil || unread != nil || starred != nil }
         func matches(_ t: MailThread) -> Bool {
             if let f = from, !t.sender.lowercased().contains(f) { return false }
             if let s = subject, !t.subject.lowercased().contains(s) { return false }

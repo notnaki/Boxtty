@@ -229,6 +229,8 @@ enum SelfCheck {
         check(sq.subject == "report" && sq.unread == true && sq.text == "budget", "search: subject + is:unread + text")
         check(AppState.parseSearch("to:bob hi").serverOnly && AppState.parseSearch("to:bob hi").text == "hi", "search: to: is server-only, kept out of local text")
         check(AppState.parseSearch("has:attachment").serverOnly, "search: has:attachment is server-only")
+        check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
+        check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
