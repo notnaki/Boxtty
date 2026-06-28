@@ -11,6 +11,7 @@ final class AppState: ObservableObject {
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
     @Published var unreadOnly = false
+    @Published var labelNames: [String: String] = [:]
     @Published var editing = false   // a text field (search) has focus ⇒ suspend single-key shortcuts
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
@@ -292,6 +293,7 @@ final class AppState: ObservableObject {
             if isConnected {
                 lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
                 serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
+                if labelNames.isEmpty, let names = try? await source.labelNames() { labelNames = names }
                 if configRef?.cacheAllOnConnect == true, !didAutoCache { didAutoCache = true; cacheAllMail() }
             }
         }

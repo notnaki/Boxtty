@@ -206,6 +206,11 @@ private struct ThreadRow: View {
                     HStack(spacing: 6) {
                         Text(thread.subject).font(Theme.mono(12.5))
                             .foregroundStyle(thread.unread ? Theme.text : Theme.muted).lineLimit(1)
+                        ForEach(thread.labels.compactMap { state.labelNames[$0] }.prefix(2), id: \.self) { name in
+                            Text(name).font(Theme.mono(9)).foregroundStyle(config.accent).lineLimit(1)
+                                .padding(.horizontal, 5).padding(.vertical, 0.5)
+                                .background(config.accent.opacity(0.12), in: Capsule())
+                        }
                         if thread.messageCount > 1 {
                             Text("\(thread.messageCount)").font(Theme.mono(9.5)).foregroundStyle(Theme.faint)
                                 .padding(.horizontal, 4).padding(.vertical, 0.5)

@@ -33,6 +33,7 @@ struct MailThread: Identifiable, Hashable, Codable {
     var lastMessageId: String? = nil  // RFC Message-ID of the last message ⇒ In-Reply-To
     var references: String? = nil     // References chain ⇒ keeps the reply in the conversation
     var triage: String? = nil         // Gmail category: social/promotions/updates/forums (nil = primary)
+    var labels: [String] = []         // user (non-system) label IDs, resolved to names in the UI
 }
 
 enum Folder: String, CaseIterable, Hashable {
