@@ -31,6 +31,11 @@ struct RootView: View {
             if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
             if p.key == .rightArrow { state.cycleScope(1);  return .handled }
         }
+        if p.key == .tab, state.panes.count > 1 {     // Tab / ⇧Tab cycle split reading panes
+            let n = state.panes.count
+            state.focusPane(p.modifiers.contains(.shift) ? (state.focusedPane - 1 + n) % n : (state.focusedPane + 1) % n)
+            return .handled
+        }
         if p.modifiers.contains(.command) {
             switch p.characters {
             case "a": state.selectAllVisible(); return .handled
