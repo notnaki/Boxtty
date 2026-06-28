@@ -65,15 +65,32 @@ enum AIKind: String, CaseIterable, Identifiable {
 enum AIService {
     static func complete(kind: AIKind, content: String, provider: AIProvider,
                          key: String, baseURL: String, model: String) async throws -> String {
-        let prompt = "\(kind.instruction)\n\n---\n\(content)"
+        try await run(system: kind.system, prompt: "\(kind.instruction)\n\n---\n\(content)",
+                      provider: provider, key: key, baseURL: baseURL, model: model)
+    }
+
+    /// Pick exactly one label from `labels` for an email, or nil if none fit. Used by auto-labeling.
+    static func classify(content: String, labels: [String], provider: AIProvider,
+                         key: String, baseURL: String, model: String) async throws -> String? {
+        let list = labels.joined(separator: ", ")
+        let system = "You classify emails into exactly one of a fixed set of labels. Reply with ONLY the label, verbatim, or the single word NONE. No punctuation, no explanation."
+        let prompt = "Labels: \(list)\n\nPick the one label that best fits this email, or NONE.\n\n---\n\(content)"
+        let raw = try await run(system: system, prompt: prompt, provider: provider, key: key, baseURL: baseURL, model: model)
+        let ans = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // tolerate the model echoing extra words — match a label as a substring, case-insensitively
+        return labels.first { ans.range(of: $0, options: .caseInsensitive) != nil }
+    }
+
+    private static func run(system: String, prompt: String, provider: AIProvider,
+                            key: String, baseURL: String, model: String) async throws -> String {
         switch provider {
-        case .apple:     return try await apple(system: kind.system, prompt: prompt)
-        case .anthropic: return try await anthropic(system: kind.system, prompt: prompt, key: key, model: model)
-        case .openai:    return try await openAICompatible(system: kind.system, prompt: prompt, key: key, model: model,
+        case .apple:     return try await apple(system: system, prompt: prompt)
+        case .anthropic: return try await anthropic(system: system, prompt: prompt, key: key, model: model)
+        case .openai:    return try await openAICompatible(system: system, prompt: prompt, key: key, model: model,
                                                            base: baseURL.isEmpty ? "https://api.openai.com" : baseURL, auth: true)
-        case .ollama:    return try await openAICompatible(system: kind.system, prompt: prompt, key: "", model: model,
+        case .ollama:    return try await openAICompatible(system: system, prompt: prompt, key: "", model: model,
                                                            base: baseURL.isEmpty ? "http://localhost:11434" : baseURL, auth: false, ollama: true)
-        case .gemini:    return try await gemini(system: kind.system, prompt: prompt, key: key, model: model)
+        case .gemini:    return try await gemini(system: system, prompt: prompt, key: key, model: model)
         }
     }
 

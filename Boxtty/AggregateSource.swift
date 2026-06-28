@@ -58,6 +58,7 @@ final class AggregateSource: MailSource, @unchecked Sendable {
     func untrash(_ g: String) async throws { try await route(g) { try await $0.untrash($1) } }
     func markSpam(_ g: String) async throws { try await route(g) { try await $0.markSpam($1) } }
     func deleteThread(_ g: String) async throws { try await route(g) { try await $0.deleteThread($1) } }
+    func applyLabel(_ g: String, name: String) async throws { try await route(g) { try await $0.applyLabel($1, name: name) } }
 
     func send(_ msg: Outgoing) async throws { try await dispatch(msg) { try await $0.send($1) } }
     func saveDraft(_ msg: Outgoing) async throws { try await dispatch(msg) { try await $0.saveDraft($1) } }

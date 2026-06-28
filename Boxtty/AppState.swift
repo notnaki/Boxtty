@@ -87,6 +87,33 @@ final class AppState: ObservableObject {
             catch { aiResult = "error: \(error.localizedDescription)" }
         }
     }
+    private var autoLabeled = Set<String>()   // gmailIds already classified, so we don't re-spend on reloads
+    /// Classify newly-arrived inbox threads with the AI provider and apply the chosen label in Gmail.
+    private func autoLabelArrivals(_ arrived: [MailThread]) {
+        guard isConnected, notifiedBaseline,                      // skip the initial bulk load
+              configRef?.aiAutoLabel == true, let cfg = configRef, !cfg.aiLabels.isEmpty else { return }
+        let provider = AIProvider(rawValue: cfg.aiProvider) ?? .apple
+        let key = cfg.aiKey
+        if provider.needsKey, key.isEmpty { return }
+        let base = cfg.aiBaseUrl
+        let model = cfg.aiModel.isEmpty ? provider.defaultModel : cfg.aiModel
+        let labels = cfg.aiLabels
+        let todo = arrived.filter { t in
+            guard let g = t.gmailId, !autoLabeled.contains(g) else { return false }
+            return Folder.inbox.contains(t) && t.unread     // only fresh, unread inbox mail
+        }
+        guard !todo.isEmpty else { return }
+        for t in todo { if let g = t.gmailId { autoLabeled.insert(g) } }
+        Task { [weak self] in
+            for t in todo {
+                guard let g = t.gmailId else { continue }
+                let content = "Subject: \(t.subject)\nFrom: \(t.sender)\n\n\(t.snippet)"
+                guard let label = try? await AIService.classify(content: content, labels: labels,
+                          provider: provider, key: key, baseURL: base, model: model), !label.isEmpty else { continue }
+                try? await self?.source.applyLabel(g, name: label)
+            }
+        }
+    }
     func useAIReply() {
         guard let r = aiResult, let tid = aiThreadId, let t = threads.first(where: { $0.id == tid }) else { return }
         aiOpen = false
@@ -222,14 +249,16 @@ final class AppState: ObservableObject {
             let liveIds = Set(merged.map(\.id))
             bodies = bodies.filter { liveIds.contains($0.key) }
             // auto-apply filter rules to newly-arrived threads
+            let oldGids = Set(threads.compactMap(\.gmailId))
+            let arrived = merged.filter { $0.gmailId.map { !oldGids.contains($0) } ?? false }
             let activeRules = rules.filter { $0.enabled && !$0.value.isEmpty }
             if !activeRules.isEmpty {
-                let oldGids = Set(threads.compactMap(\.gmailId))
                 for i in merged.indices where merged[i].gmailId.map { !oldGids.contains($0) } ?? false {
                     for r in activeRules { applyRule(r, &merged[i]) }
                 }
             }
             notifyArrivals(merged)
+            autoLabelArrivals(arrived)
             for t in merged { if let e = t.fromEmail { ContactBook.shared.remember(name: t.sender, email: e) } }
             ContactBook.shared.save()
             threads = merged

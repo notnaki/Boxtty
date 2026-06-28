@@ -264,6 +264,22 @@ struct GmailSource: MailSource {
     private func label(_ gid: String, _ key: String, _ value: String) async throws {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }
+    /// Add a user label to a thread, creating the label if it doesn't exist yet.
+    func applyLabel(_ gid: String, name: String) async throws {
+        let id = try await ensureLabelId(name)
+        _ = try await request("threads/\(gid)/modify", method: "POST", json: ["addLabelIds": [id]])
+    }
+    private func ensureLabelId(_ name: String) async throws -> String {
+        struct R: Decodable { let labels: [L]?; struct L: Decodable { let id: String; let name: String } }
+        if let data = try? await request("labels"),
+           let hit = (try? JSONDecoder().decode(R.self, from: data))?.labels?.first(where: { $0.name.lowercased() == name.lowercased() }) {
+            return hit.id
+        }
+        let data = try await request("labels", method: "POST",
+            json: ["name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"])
+        struct C: Decodable { let id: String }
+        return try JSONDecoder().decode(C.self, from: data).id
+    }
 
     func currentHistoryId() async throws -> String? {
         let data = try await request("profile")

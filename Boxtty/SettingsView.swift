@@ -11,6 +11,12 @@ struct SettingsView: View {
         ("violet", Color(hex: 0x8B5CF6)), ("red", Color(hex: 0xE0533B)), ("cyan", Color(hex: 0x2BB6C8)),
     ]
 
+    private var labelsBinding: Binding<String> {
+        Binding(
+            get: { config.aiLabels.joined(separator: ", ") },
+            set: { config.aiLabels = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+        )
+    }
     private var sigBinding: Binding<String> {
         Binding(
             get: { sigAccount.isEmpty ? config.signature : (config.signatures[sigAccount.lowercased()] ?? "") },
@@ -149,6 +155,14 @@ struct SettingsView: View {
                         if config.aiProvider != "apple" {
                             row("model") {
                                 TextField(AIProvider(rawValue: config.aiProvider)?.defaultModel ?? "", text: $config.aiModel)
+                                    .textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 220).padding(.vertical, 3)
+                                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+                            }
+                        }
+                        toggleRow("auto-label new mail", $config.aiAutoLabel, "classify arriving inbox mail into one of your labels and apply it in Gmail")
+                        if config.aiAutoLabel {
+                            row("labels") {
+                                TextField("Work, Personal, Receipts", text: labelsBinding)
                                     .textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 220).padding(.vertical, 3)
                                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
                             }

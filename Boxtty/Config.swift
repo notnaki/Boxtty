@@ -45,6 +45,8 @@ final class Config: ObservableObject {
     @Published var aiKey: String = ""              // API key (stored in ai-key.txt)
     @Published var aiBaseUrl: String = ""          // for openai-compatible / ollama
     @Published var aiModel: String = ""            // empty ⇒ provider default
+    @Published var aiAutoLabel: Bool = false       // classify arriving inbox mail into a label with AI
+    @Published var aiLabels: [String] = []         // candidate labels for auto-labeling
     // keyboard: single-key action bindings (vim-style)
     static let keyActions: [(String, String)] = [
         ("next", "next message"), ("prev", "previous message"), ("open", "open"), ("back", "back to list"),
@@ -109,6 +111,8 @@ final class Config: ObservableObject {
         provider = "\(aiProvider)"
         base_url = "\(aiBaseUrl)"
         model = "\(aiModel)"
+        auto_label = \(aiAutoLabel)
+        labels = "\(aiLabels.joined(separator: ", "))"
 
         [keys]
         \(Config.keyActions.map { "\($0.0) = \"\(keymap[$0.0] ?? "")\"" }.joined(separator: "\n        "))
@@ -153,6 +157,8 @@ final class Config: ObservableObject {
         if let pv = kv["ai.provider"], !pv.isEmpty { aiProvider = pv }
         if let bu = kv["ai.base_url"] { aiBaseUrl = bu }
         if let m = kv["ai.model"] { aiModel = m }
+        if let b = kv["ai.auto_label"] { aiAutoLabel = (b == "true") }
+        if let l = kv["ai.labels"] { aiLabels = l.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
         for (action, _) in Config.keyActions { if let k = kv["keys.\(action)"], !k.isEmpty { keymap[action] = k } }
     }
 
