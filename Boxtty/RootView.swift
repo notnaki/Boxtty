@@ -36,7 +36,12 @@ struct RootView: View {
             case "a": state.selectAllVisible(); return .handled
             case "r": state.reload();           return .handled
             case "f": state.focusSearchTick += 1; return .handled
-            default:  return .ignored
+            default:
+                if let n = Int(p.characters), n >= 1 {   // ⌘1…⌘9 ⇒ jump to account N
+                    let scopes = state.orderedScopes
+                    if n < scopes.count { state.go(scope: scopes[n]); return .handled }
+                }
+                return .ignored
             }
         }
         switch p.key {
