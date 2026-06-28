@@ -10,7 +10,7 @@ struct ThreadListView: View {
     var body: some View {
         let threads = state.visibleThreads
         VStack(spacing: 0) {
-            header(count: threads.count)
+            header(count: threads.count).zIndex(5)
             if state.folder == .inbox && state.search.isEmpty { categoryBar }
             if state.hasSelection { BulkBar() }
             Divider().overlay(Theme.line)
@@ -134,10 +134,31 @@ struct ThreadListView: View {
         .overlay { if open { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lineSoft, lineWidth: 1) } }
         .contentShape(Rectangle())
         .onTapGesture { if !open { searchOpen = true; searchFocused = true } }
-        .onChange(of: searchFocused) { state.editing = searchFocused; if !searchFocused && state.search.isEmpty { searchOpen = false } }
+        .onChange(of: searchFocused) { state.editing = searchFocused; if !searchFocused { if state.search.isEmpty { searchOpen = false } else { state.rememberSearch(state.search) } } }
         .onChange(of: state.focusSearchTick) { searchOpen = true; searchFocused = true }
         .animation(.easeOut(duration: 0.16), value: open)
         .help("search (⌘K for the full palette)")
+        .overlay(alignment: .topTrailing) {
+            if searchFocused && state.search.isEmpty && !state.recentSearches.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("RECENT").font(Theme.label()).tracking(1.0).foregroundStyle(Theme.faint).padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 3)
+                    ForEach(state.recentSearches, id: \.self) { q in
+                        Button { state.search = q } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "clock.arrow.circlepath").font(.system(size: 9)).foregroundStyle(Theme.faint)
+                                Text(q).font(Theme.mono(11.5)).foregroundStyle(Theme.body).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }.padding(.horizontal, 10).padding(.vertical, 4).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .frame(width: 220, alignment: .leading)
+                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.lineSoft, lineWidth: 1))
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                .offset(y: 32)
+            }
+        }
     }
 }
 

@@ -26,6 +26,13 @@ final class AppState: ObservableObject {
     @Published var snoozePickerFor: Int?
     @Published var focusSearchTick = 0
     @Published var helpOpen = false
+    @Published var recentSearches: [String] = (UserDefaults.standard.array(forKey: "recentSearches") as? [String]) ?? []
+    func rememberSearch(_ q: String) {
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        recentSearches = Array(([t] + recentSearches.filter { $0 != t }).prefix(8))
+        UserDefaults.standard.set(recentSearches, forKey: "recentSearches")
+    }
     @Published var rules: [MailRule] = MailRule.load()
     @Published var filtersOpen = false
     @Published var aiOpen = false
