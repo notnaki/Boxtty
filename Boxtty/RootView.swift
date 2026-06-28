@@ -29,7 +29,13 @@ struct RootView: View {
             if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
             if p.key == .rightArrow { state.cycleScope(1);  return .handled }
         }
-        if p.modifiers.contains(.command) { return .ignored }
+        if p.modifiers.contains(.command) {
+            switch p.characters {
+            case "a": state.selectAllVisible(); return .handled
+            case "r": state.reload();           return .handled
+            default:  return .ignored
+            }
+        }
         switch p.key {
         case .upArrow:   state.move(by: -1); return .handled
         case .downArrow: state.move(by: 1);  return .handled
