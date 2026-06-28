@@ -3,6 +3,12 @@ import Foundation
 /// A message to send. Carries everything a real client needs: real recipients,
 /// CC/BCC, the sender identity, and the threading headers that keep a reply in
 /// its conversation (ported from Caelis `compose.rs`).
+struct OutgoingAttachment: Hashable {
+    var filename: String
+    var mimeType: String
+    var data: Data
+}
+
 struct Outgoing {
     var to: String
     var cc: String = ""
@@ -14,6 +20,7 @@ struct Outgoing {
     var inReplyTo: String? = nil      // parent RFC Message-ID
     var references: String? = nil     // full References chain
     var threadId: String? = nil       // Gmail threadId ⇒ server keeps the reply in-thread
+    var attachments: [OutgoingAttachment] = []
 }
 
 protocol MailSource: Sendable {

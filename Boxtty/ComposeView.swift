@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ComposeView: View {
     @EnvironmentObject var state: AppState
@@ -13,6 +14,8 @@ struct ComposeView: View {
     @State private var messageBody = ""
     @State private var loaded = false
     @State private var from = ""
+    @State private var attachments: [OutgoingAttachment] = []
+    @State private var importing = false
 
     // ponytail: hardcoded sign-offs; move to config.toml if people want their own
     private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
@@ -58,8 +61,29 @@ struct ComposeView: View {
                     }.buttonStyle(.plain).foregroundStyle(Theme.muted)
                 }
                 Spacer()
+                Button { importing = true } label: {
+                    Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                }.buttonStyle(.plain).help("attach files")
             }
             .padding(.horizontal, 14).padding(.vertical, 7)
+            if !attachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(attachments, id: \.self) { a in
+                            HStack(spacing: 5) {
+                                Image(systemName: "doc").font(.system(size: 9))
+                                Text(a.filename).font(Theme.mono(10)).lineLimit(1)
+                                Text(humanSize(a.data.count)).font(Theme.mono(9)).foregroundStyle(Theme.faint)
+                                Button { attachments.removeAll { $0 == a } } label: { Image(systemName: "xmark").font(.system(size: 8)) }.buttonStyle(.plain)
+                            }
+                            .foregroundStyle(Theme.body)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+                        }
+                    }.padding(.horizontal, 14)
+                }
+                .padding(.bottom, 6)
+            }
             Divider().overlay(Theme.lineSoft)
             TextEditor(text: $messageBody).font(Theme.mono(12.5)).foregroundStyle(Theme.body)
                 .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
@@ -68,7 +92,7 @@ struct ComposeView: View {
                 Button {
                     state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                               threadGmailId: state.composeSeed.threadGmailId, from: from)
+                               threadGmailId: state.composeSeed.threadGmailId, from: from, attachments: attachments)
                     dismiss()
                 } label: {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
@@ -88,7 +112,7 @@ struct ComposeView: View {
                 Button {
                     state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                     inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                                    threadGmailId: state.composeSeed.threadGmailId, from: from)
+                                    threadGmailId: state.composeSeed.threadGmailId, from: from, attachments: attachments)
                     dismiss()
                 } label: { Text("save draft").font(Theme.mono(12, .medium)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted)
@@ -99,6 +123,16 @@ struct ComposeView: View {
         }
         .frame(width: 560, height: 520)
         .background(Theme.elevated)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard let urls = try? result.get() else { return }
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else { continue }
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                attachments.append(OutgoingAttachment(filename: url.lastPathComponent, mimeType: mime, data: data))
+            }
+        }
         .onAppear {
             guard !loaded else { return }
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc

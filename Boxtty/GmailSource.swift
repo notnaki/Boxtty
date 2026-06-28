@@ -364,26 +364,46 @@ struct GmailSource: MailSource {
             lines.append("References: \(clean(refs))")
         }
         lines.append("MIME-Version: 1.0")
+        var content: [String] = []
         if let html = m.htmlBody?.nilIfEmpty {
             let b = "==boxtty-alt=="
-            lines.append("Content-Type: multipart/alternative; boundary=\"\(b)\"")
-            lines.append("")
-            lines.append("--\(b)")
-            lines.append("Content-Type: text/plain; charset=UTF-8")
-            lines.append("Content-Transfer-Encoding: 8bit")
-            lines.append("")
-            lines.append(m.body)
-            lines.append("--\(b)")
-            lines.append("Content-Type: text/html; charset=UTF-8")
-            lines.append("Content-Transfer-Encoding: 8bit")
-            lines.append("")
-            lines.append(html)
-            lines.append("--\(b)--")
+            content.append("Content-Type: multipart/alternative; boundary=\"\(b)\"")
+            content.append("")
+            content.append("--\(b)")
+            content.append("Content-Type: text/plain; charset=UTF-8")
+            content.append("Content-Transfer-Encoding: 8bit")
+            content.append("")
+            content.append(m.body)
+            content.append("--\(b)")
+            content.append("Content-Type: text/html; charset=UTF-8")
+            content.append("Content-Transfer-Encoding: 8bit")
+            content.append("")
+            content.append(html)
+            content.append("--\(b)--")
         } else {
-            lines.append("Content-Type: text/plain; charset=UTF-8")
-            lines.append("Content-Transfer-Encoding: 8bit")
+            content.append("Content-Type: text/plain; charset=UTF-8")
+            content.append("Content-Transfer-Encoding: 8bit")
+            content.append("")
+            content.append(m.body)
+        }
+        if m.attachments.isEmpty {
+            lines.append(contentsOf: content)
+        } else {
+            let mb = "==boxtty-mixed=="
+            lines.append("Content-Type: multipart/mixed; boundary=\"\(mb)\"")
             lines.append("")
-            lines.append(m.body)
+            lines.append("--\(mb)")
+            lines.append(contentsOf: content)
+            for a in m.attachments {
+                let name = clean(a.filename)
+                lines.append("--\(mb)")
+                lines.append("Content-Type: \(a.mimeType); name=\"\(name)\"")
+                lines.append("Content-Transfer-Encoding: base64")
+                lines.append("Content-Disposition: attachment; filename=\"\(name)\"")
+                lines.append("")
+                lines.append(a.data.base64EncodedString(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed]))
+            }
+            lines.append("--\(mb)--")
         }
         return lines.joined(separator: "\r\n")
     }

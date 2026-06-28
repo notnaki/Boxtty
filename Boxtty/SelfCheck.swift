@@ -116,6 +116,12 @@ enum SelfCheck {
         check(raw.contains("\r\n\r\nhello"), "send: blank line then body (RFC-822 framing)")
         let bare = Outgoing(to: "x@y.com", subject: "plain", body: "b")
         check(!GmailSource.buildRFC822(bare, from: "").contains("In-Reply-To"), "send: no threading headers on a fresh compose")
+        let withAtt = Outgoing(to: "x@y.com", subject: "files", body: "see attached",
+                               attachments: [OutgoingAttachment(filename: "a.txt", mimeType: "text/plain", data: Data("hi".utf8))])
+        let attRaw = GmailSource.buildRFC822(withAtt, from: "me@x.com")
+        check(attRaw.contains("multipart/mixed"), "send: attachments wrap body in multipart/mixed")
+        check(attRaw.contains("Content-Disposition: attachment; filename=\"a.txt\""), "send: attachment disposition + filename")
+        check(attRaw.contains("Content-Transfer-Encoding: base64"), "send: attachment base64-encoded")
         check(GmailSource.encodeHeader("café 🚀").hasPrefix("=?UTF-8?B?"), "send: non-ASCII subject RFC-2047 encoded")
         check(GmailSource.encodeHeader("plain ascii") == "plain ascii", "send: ASCII subject left as-is")
         let b64 = Data("a+b/c==".utf8).base64URLString
