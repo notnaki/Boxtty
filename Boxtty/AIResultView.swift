@@ -35,6 +35,12 @@ struct AIResultView: View {
                         Text("copy").font(Theme.mono(12)).foregroundStyle(Theme.muted)
                     }.buttonStyle(.plain)
                 }
+                if let tid = state.aiThreadId, let t = state.threads.first(where: { $0.id == tid }), !state.aiLoading {
+                    Button { state.runAI(state.aiKind, t) } label: {
+                        HStack(spacing: 4) { Image(systemName: "arrow.clockwise").font(.system(size: 10)); Text("regenerate") }
+                            .font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                    }.buttonStyle(.plain).padding(.leading, 12)
+                }
                 Spacer()
                 if state.aiKind == .smartReply, !state.aiLoading, state.aiResult != nil {
                     Button { state.useAIReply() } label: {
