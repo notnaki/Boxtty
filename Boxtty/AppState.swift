@@ -732,6 +732,17 @@ final class AppState: ObservableObject {
     var hasSelection: Bool { !selectedIds.isEmpty }
     func toggleSelect(_ id: Int) { if selectedIds.contains(id) { selectedIds.remove(id) } else { selectedIds.insert(id) } }
     func selectAllVisible() { selectedIds = Set(visibleThreads.map(\.id)) }
+    func markVisibleRead() {
+        let targets = visibleThreads.filter { $0.unread }
+        for t in targets where index(t.id) != nil {
+            let i = index(t.id)!
+            threads[i].unread = false
+            if Folder.inbox.contains(threads[i]) { adjustInboxUnread(-1) }
+        }
+        let gids = targets.compactMap(\.gmailId)
+        if !gids.isEmpty { Task { for g in gids { try? await source.setRead(g, true) } } }
+        if !targets.isEmpty { toast = Toast(text: "marked \(targets.count) read", undoable: false) }
+    }
     func clearSelection() { selectedIds.removeAll() }
     private func bulk(_ op: (inout MailThread) -> Void, remote remoteOp: ((String) async throws -> Void)? = nil, _ label: String) {
         guard hasSelection else { return }
