@@ -18,9 +18,14 @@ struct ThreadListView: View {
                     if threads.isEmpty {
                         EmptyListState().frame(maxWidth: .infinity, minHeight: 360)
                     } else {
-                        ForEach(Array(threads.enumerated()), id: \.element.id) { _, thread in
-                            ThreadRow(thread: thread)
-                            Divider().overlay(Theme.lineSoft).padding(.leading, 30)
+                        ForEach(dateSections(threads), id: \.0) { section in
+                            Text(section.0.uppercased()).font(Theme.label()).tracking(1.0).foregroundStyle(Theme.faint)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+                            ForEach(section.1, id: \.id) { thread in
+                                ThreadRow(thread: thread)
+                                Divider().overlay(Theme.lineSoft).padding(.leading, 30)
+                            }
                         }
                         // scrolled to the bottom ⇒ page in older mail
                         Color.clear.frame(height: 1).onAppear { state.loadMore() }
@@ -75,6 +80,24 @@ struct ThreadListView: View {
         .background(Theme.canvas)
     }
 
+    /// Group already-date-sorted threads into contiguous buckets for section headers.
+    private func dateSections(_ ts: [MailThread]) -> [(String, [MailThread])] {
+        let cal = Calendar.current; let now = Date()
+        func bucket(_ d: Date) -> String {
+            if cal.isDateInToday(d) { return "Today" }
+            if cal.isDateInYesterday(d) { return "Yesterday" }
+            if cal.isDate(d, equalTo: now, toGranularity: .weekOfYear) { return "This week" }
+            if cal.isDate(d, equalTo: now, toGranularity: .month) { return "This month" }
+            if cal.isDate(d, equalTo: now, toGranularity: .year) { return "Earlier this year" }
+            return "Older"
+        }
+        var out: [(String, [MailThread])] = []
+        for t in ts {
+            let b = bucket(t.date)
+            if out.last?.0 == b { out[out.count - 1].1.append(t) } else { out.append((b, [t])) }
+        }
+        return out
+    }
     private var searchControl: some View {
         let open = searchOpen || !state.search.isEmpty
         return HStack(spacing: 6) {
