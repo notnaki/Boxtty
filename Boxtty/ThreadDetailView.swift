@@ -148,7 +148,12 @@ private struct MessageBlock: View {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 8) {
                             Text(message.from).font(Theme.mono(12.5, .semibold)).foregroundStyle(Theme.text)
-                            if expanded { Text(message.fromEmail).font(Theme.mono(11)).foregroundStyle(Theme.faint) }
+                            if expanded {
+                                Text(message.fromEmail).font(Theme.mono(11)).foregroundStyle(Theme.faint)
+                                Button { state.search = "from:\(message.fromEmail)" } label: {
+                                    Image(systemName: "magnifyingglass").font(.system(size: 8)).foregroundStyle(Theme.faint)
+                                }.buttonStyle(.plain).help("see all from \(message.fromEmail)")
+                            }
                         }
                         if expanded {
                             Text("to \(message.to.joined(separator: ", "))").font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(2)
