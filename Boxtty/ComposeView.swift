@@ -129,6 +129,9 @@ struct ComposeView: View {
             Button("Discard", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
         }
+        .onChange(of: state.composeSeed.attachments) {
+            for a in state.composeSeed.attachments where !attachments.contains(a) { attachments.append(a) }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard let urls = try? result.get() else { return }
             for url in urls {
@@ -143,7 +146,7 @@ struct ComposeView: View {
             guard !loaded else { return }
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
-            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; initialBody = messageBody; loaded = true
+            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; initialBody = messageBody; attachments = state.composeSeed.attachments; loaded = true
         }
     }
 

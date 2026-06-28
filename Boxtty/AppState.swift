@@ -823,6 +823,7 @@ let nc = UNUserNotificationCenter.current()
     struct ComposeSeed: Equatable {
         var to = ""; var cc = ""; var bcc = ""; var subject = ""; var body = ""
         var inReplyTo: String? = nil; var references: String? = nil; var threadGmailId: String? = nil
+        var attachments: [OutgoingAttachment] = []
     }
     @Published var composeSeed = ComposeSeed()
     func accountEmail(_ id: Int) -> String? { accounts.first { $0.id == id }?.email }
@@ -857,8 +858,21 @@ let nc = UNUserNotificationCenter.current()
         composeOpen = true
     }
     func forward(_ t: MailThread) {
+        let latest = bodies[t.id]?.last
         composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t))
         composeOpen = true
+        if let m = latest, let mid = m.gmailMessageId, !m.attachments.isEmpty {
+            Task { [weak self] in
+                guard let self else { return }
+                var atts: [OutgoingAttachment] = []
+                for a in m.attachments {
+                    if let d = try? await self.source.attachmentData(messageId: mid, attachmentId: a.attachmentId) {
+                        atts.append(OutgoingAttachment(filename: a.name, mimeType: a.mime, data: d))
+                    }
+                }
+                if !atts.isEmpty { self.composeSeed.attachments = atts }
+            }
+        }
     }
     private func prefixed(_ s: String, _ p: String) -> String { s.lowercased().hasPrefix(p) ? s : "\(p) \(s)" }
     private func quote(_ t: MailThread) -> String {
