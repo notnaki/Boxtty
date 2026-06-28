@@ -234,7 +234,11 @@ private struct ThreadRow: View {
                 if hovering && !state.hasSelection {
                     HStack(spacing: 5) {
                         rowAction("archivebox", "archive") { state.archive(thread.id) }
-                        rowAction("clock", "snooze") { state.snooze(thread.id) }
+                        if state.folder == .snoozed {
+                            rowAction("tray.and.arrow.down", "wake now") { state.unsnooze(thread.id) }
+                        } else {
+                            rowAction("clock", "snooze") { state.snooze(thread.id) }
+                        }
                         rowAction(thread.starred ? "star.slash" : "star", thread.starred ? "unstar" : "star") { state.toggleStar(thread.id) }
                         rowAction("trash", "trash") { state.trash(thread.id) }
                     }
