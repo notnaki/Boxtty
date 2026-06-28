@@ -25,6 +25,7 @@ struct RootView: View {
             }
         }
         if p.characters == "g", p.modifiers.isEmpty { pendingG = true; return .handled }
+        if p.characters == "/", p.modifiers.isEmpty { state.focusSearchTick += 1; return .handled }
         if p.modifiers.contains(.option) {     // ⌥←/⌥→ cycle accounts (companion to the swipe + dot rail)
             if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
             if p.key == .rightArrow { state.cycleScope(1);  return .handled }

@@ -135,6 +135,7 @@ struct ThreadListView: View {
         .contentShape(Rectangle())
         .onTapGesture { if !open { searchOpen = true; searchFocused = true } }
         .onChange(of: searchFocused) { state.editing = searchFocused; if !searchFocused && state.search.isEmpty { searchOpen = false } }
+        .onChange(of: state.focusSearchTick) { searchOpen = true; searchFocused = true }
         .animation(.easeOut(duration: 0.16), value: open)
         .help("search (⌘K for the full palette)")
     }
