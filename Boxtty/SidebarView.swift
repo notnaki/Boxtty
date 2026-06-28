@@ -15,7 +15,8 @@ struct SidebarView: View {
                 NavRow(icon: "square.and.pencil", label: "compose") { state.compose() }
                 NavRow(icon: "magnifyingglass", label: "search") { state.paletteOpen = true }
                 NavRow(icon: "tray.2", label: "all inboxes",
-                       selected: state.scope == .allInboxes && state.folder == .inbox) {
+                       selected: state.scope == .allInboxes && state.folder == .inbox,
+                       badge: state.inboxUnread) {
                     state.scope = .allInboxes; state.go(.inbox)
                 }
                 SectionHeader("accounts")
