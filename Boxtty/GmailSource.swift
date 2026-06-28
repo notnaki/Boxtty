@@ -242,7 +242,8 @@ struct GmailSource: MailSource {
                 replyTo: Self.email(header("reply-to")).nilIfEmpty,
                 attachments: Self.attachments(m.payload),
                 gmailMessageId: m.id,
-                allRecipients: Self.addresses(header("to")) + Self.addresses(header("cc")))
+allRecipients: Self.addresses(header("to")) + Self.addresses(header("cc")),
+                listUnsubscribe: header("list-unsubscribe").nilIfEmpty)
         }
     }
 
