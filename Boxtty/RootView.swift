@@ -149,6 +149,8 @@ struct RootView: View {
         .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }
         .onChange(of: state.aiOpen) { if !state.aiOpen { keyFocus = true } }
         .onChange(of: state.filtersOpen) { if !state.filtersOpen { keyFocus = true } }
+        .onChange(of: state.snoozePickerOpen) { if !state.snoozePickerOpen { keyFocus = true } }
+        .onChange(of: state.helpOpen) { if !state.helpOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
