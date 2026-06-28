@@ -12,6 +12,7 @@ struct ComposeView: View {
     @State private var subject = ""
     @State private var messageBody = ""
     @State private var loaded = false
+    @State private var from = ""
 
     // ponytail: hardcoded sign-offs; move to config.toml if people want their own
     private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
@@ -20,6 +21,11 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("new message").font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
+                if state.accounts.count > 1 && state.composeSeed.threadGmailId == nil {
+                    Picker("", selection: $from) {
+                        ForEach(state.accounts) { a in Text(a.email).tag(a.email) }
+                    }.labelsHidden().font(Theme.mono(11)).frame(maxWidth: 220)
+                }
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
             }
@@ -62,7 +68,7 @@ struct ComposeView: View {
                 Button {
                     state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                               threadGmailId: state.composeSeed.threadGmailId)
+                               threadGmailId: state.composeSeed.threadGmailId, from: from)
                     dismiss()
                 } label: {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
@@ -82,7 +88,7 @@ struct ComposeView: View {
                 Button {
                     state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                     inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                                    threadGmailId: state.composeSeed.threadGmailId)
+                                    threadGmailId: state.composeSeed.threadGmailId, from: from)
                     dismiss()
                 } label: { Text("save draft").font(Theme.mono(12, .medium)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted)
@@ -97,7 +103,7 @@ struct ComposeView: View {
             guard !loaded else { return }
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
-            showCcBcc = !cc.isEmpty || !bcc.isEmpty; loaded = true
+            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; loaded = true
         }
     }
 

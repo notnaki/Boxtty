@@ -836,13 +836,13 @@ final class AppState: ObservableObject {
         return header + "\n" + quoted
     }
     func send(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
-              inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
+              inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, from: String? = nil) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
         for raw in "\(to),\(cc),\(bcc)".split(separator: ",") { ContactBook.shared.rememberRaw(String(raw)) }
         ContactBook.shared.save()
         let msg = Outgoing(to: recipient, cc: cc, bcc: bcc, subject: subject, body: body,
                            htmlBody: composeHTML(body),
-                           from: accounts.first?.email ?? "",
+                           from: from ?? accounts.first?.email ?? "",
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let isReply = threadGmailId != nil
         let isReal = isConnected
@@ -881,9 +881,9 @@ final class AppState: ObservableObject {
         }
     }
     func saveDraft(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
-                   inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil) {
+                   inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, from: String? = nil) {
         let msg = Outgoing(to: to.trimmingCharacters(in: .whitespaces), cc: cc, bcc: bcc, subject: subject, body: body,
-                           htmlBody: composeHTML(body), from: accounts.first?.email ?? "",
+                           htmlBody: composeHTML(body), from: from ?? accounts.first?.email ?? "",
                            inReplyTo: inReplyTo, references: references, threadId: threadGmailId)
         let connected = isConnected
         Task {
