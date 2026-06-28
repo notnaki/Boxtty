@@ -122,6 +122,8 @@ enum SelfCheck {
         check(attRaw.contains("multipart/mixed"), "send: attachments wrap body in multipart/mixed")
         check(attRaw.contains("Content-Disposition: attachment; filename=\"a.txt\""), "send: attachment disposition + filename")
         check(attRaw.contains("Content-Transfer-Encoding: base64"), "send: attachment base64-encoded")
+        check(GmailSource.attachmentNameParams("a.txt").disp == "filename=\"a.txt\"", "send: ASCII filename stays quoted")
+        check(GmailSource.attachmentNameParams("résumé.pdf").disp.hasPrefix("filename*=UTF-8''"), "send: non-ASCII filename uses RFC-2231")
         check(GmailSource.encodeHeader("café 🚀").hasPrefix("=?UTF-8?B?"), "send: non-ASCII subject RFC-2047 encoded")
         check(GmailSource.encodeHeader("plain ascii") == "plain ascii", "send: ASCII subject left as-is")
         let b64 = Data("a+b/c==".utf8).base64URLString

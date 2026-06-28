@@ -357,6 +357,14 @@ struct GmailSource: MailSource {
     }
 
     /// Hand-built RFC-5322 message (ports Caelis `compose.rs::build_send_bytes`).
+    /// MIME name/filename params: plain quoted for ASCII, RFC-2047 (name) + RFC-2231 (filename*) otherwise.
+    static func attachmentNameParams(_ filename: String) -> (name: String, disp: String) {
+        if filename.allSatisfy({ $0.isASCII }) {
+            return ("name=\"\(filename)\"", "filename=\"\(filename)\"")
+        }
+        let pct = filename.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? filename
+        return ("name=\"\(encodeHeader(filename))\"", "filename*=UTF-8''\(pct)")
+    }
     static func buildRFC822(_ m: Outgoing, from: String) -> String {
         func clean(_ s: String) -> String { s.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ") }
         var lines: [String] = []
@@ -406,10 +414,11 @@ struct GmailSource: MailSource {
             lines.append(contentsOf: content)
             for a in m.attachments {
                 let name = clean(a.filename)
+                let (nameParam, dispParam) = Self.attachmentNameParams(name)
                 lines.append("--\(mb)")
-                lines.append("Content-Type: \(a.mimeType); name=\"\(name)\"")
+                lines.append("Content-Type: \(a.mimeType); \(nameParam)")
                 lines.append("Content-Transfer-Encoding: base64")
-                lines.append("Content-Disposition: attachment; filename=\"\(name)\"")
+                lines.append("Content-Disposition: attachment; \(dispParam)")
                 lines.append("")
                 lines.append(a.data.base64EncodedString(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed]))
             }
