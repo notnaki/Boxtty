@@ -10,6 +10,10 @@ struct RootView: View {
 
     private func handleKey(_ p: KeyPress) -> KeyPress.Result {
         if state.editing { return .ignored }   // typing in search/compose — let the field have the keys
+        if p.modifiers.contains(.option) {     // ⌥←/⌥→ cycle accounts (companion to the swipe + dot rail)
+            if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
+            if p.key == .rightArrow { state.cycleScope(1);  return .handled }
+        }
         if p.modifiers.contains(.command) { return .ignored }
         switch p.key {
         case .upArrow:   state.move(by: -1); return .handled
