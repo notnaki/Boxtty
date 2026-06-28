@@ -30,7 +30,13 @@ final class Config: ObservableObject {
     // compose
     @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
     @Published var markdownCompose: Bool = true  // compile **markdown** to HTML on send
-    @Published var signature: String = ""        // stored in signature.txt (multi-line)
+    @Published var signature: String = ""        // global default, stored in signature.txt (multi-line)
+    @Published var signatures: [String: String] = [:]   // per-account override (email → sig), signatures.json
+    /// The signature for a sending account, falling back to the global one.
+    func signature(for email: String?) -> String {
+        if let e = email, let s = signatures[e.lowercased()], !s.isEmpty { return s }
+        return signature
+    }
     // sync
     @Published var syncIdle: Bool = true
     @Published var pollSeconds: Int = 20
@@ -55,6 +61,7 @@ final class Config: ObservableObject {
 
     var rowPad: CGFloat { compact ? 7 : 11 }
     static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
+    static var signaturesPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signatures.json") }
     static var aiKeyPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("ai-key.txt") }
 
     private var fileWatch: DispatchSourceFileSystemObject?
@@ -109,6 +116,8 @@ final class Config: ObservableObject {
         try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
         try? signature.write(to: Config.signaturePath, atomically: true, encoding: .utf8)
+        let sigs = signatures.filter { !$0.value.isEmpty }
+        try? JSONEncoder().encode(sigs).write(to: Config.signaturesPath)
         try? aiKey.write(to: Config.aiKeyPath, atomically: true, encoding: .utf8)
     }
 
@@ -139,6 +148,7 @@ final class Config: ObservableObject {
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
+        if let d = try? Data(contentsOf: Config.signaturesPath), let m = try? JSONDecoder().decode([String: String].self, from: d) { signatures = m }
         aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
         if let pv = kv["ai.provider"], !pv.isEmpty { aiProvider = pv }
         if let bu = kv["ai.base_url"] { aiBaseUrl = bu }

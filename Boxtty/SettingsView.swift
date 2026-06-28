@@ -2,12 +2,21 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var config: Config
+    @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
+    @State private var sigAccount = ""   // "" = global default; else an account email
 
     private let presets: [(String, Color)] = [
         ("blue", Color(hex: 0x2F5BF1)), ("amber", Color(hex: 0xE08A2B)), ("green", Color(hex: 0x3FB36B)),
         ("violet", Color(hex: 0x8B5CF6)), ("red", Color(hex: 0xE0533B)), ("cyan", Color(hex: 0x2BB6C8)),
     ]
+
+    private var sigBinding: Binding<String> {
+        Binding(
+            get: { sigAccount.isEmpty ? config.signature : (config.signatures[sigAccount.lowercased()] ?? "") },
+            set: { if sigAccount.isEmpty { config.signature = $0 } else { config.signatures[sigAccount.lowercased()] = $0 } }
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,12 +75,24 @@ struct SettingsView: View {
                             }
                         }
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("signature").font(Theme.mono(12)).foregroundStyle(Theme.muted)
-                            TextEditor(text: $config.signature)
+                            HStack {
+                                Text("signature").font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                                Spacer()
+                                if state.isConnected && state.accounts.count >= 1 {
+                                    Picker("", selection: $sigAccount) {
+                                        Text("default").tag("")
+                                        ForEach(state.accounts) { a in Text(a.email).tag(a.email) }
+                                    }.labelsHidden().font(Theme.mono(11)).frame(maxWidth: 220)
+                                }
+                            }
+                            TextEditor(text: sigBinding)
                                 .font(Theme.mono(12)).foregroundStyle(Theme.body).scrollContentBackground(.hidden)
                                 .frame(height: 70).padding(8)
                                 .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 6))
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.lineSoft, lineWidth: 1))
+                            if !sigAccount.isEmpty {
+                                Text("overrides the default for \(sigAccount)").font(Theme.mono(10)).foregroundStyle(Theme.faint)
+                            }
                         }
                     }
 

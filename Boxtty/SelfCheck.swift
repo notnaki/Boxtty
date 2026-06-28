@@ -224,6 +224,12 @@ enum SelfCheck {
         check(Contact(name: "Ada", email: "ada@x.io").formatted == "Ada <ada@x.io>", "contacts: formatted name <email>")
         check(Contact(name: "", email: "ada@x.io").formatted == "ada@x.io", "contacts: formatted bare email")
 
+        // ── search operators ──
+        let sq = AppState.parseSearch("subject:report is:unread budget")
+        check(sq.subject == "report" && sq.unread == true && sq.text == "budget", "search: subject + is:unread + text")
+        check(AppState.parseSearch("to:bob hi").serverOnly && AppState.parseSearch("to:bob hi").text == "hi", "search: to: is server-only, kept out of local text")
+        check(AppState.parseSearch("has:attachment").serverOnly, "search: has:attachment is server-only")
+
         print(failures == 0 ? "selfcheck: OK" : "selfcheck: \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }

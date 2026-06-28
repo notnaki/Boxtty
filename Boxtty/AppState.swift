@@ -476,10 +476,14 @@ final class AppState: ObservableObject {
     }
 
     struct Query {
-        var text = ""; var from: String?; var unread: Bool?; var starred: Bool?
-        var isEmpty: Bool { text.isEmpty && from == nil && unread == nil && starred == nil }
+        var text = ""; var from: String?; var subject: String?; var unread: Bool?; var starred: Bool?
+        // server-only dimensions: Gmail handles to:/has:attachment natively; we just recognise them so
+        // they don't leak into the local free-text match and blank the instant-feedback list.
+        var serverOnly = false
+        var isEmpty: Bool { text.isEmpty && from == nil && subject == nil && unread == nil && starred == nil && !serverOnly }
         func matches(_ t: MailThread) -> Bool {
             if let f = from, !t.sender.lowercased().contains(f) { return false }
+            if let s = subject, !t.subject.lowercased().contains(s) { return false }
             if let u = unread, t.unread != u { return false }
             if let s = starred, t.starred != s { return false }
             if !text.isEmpty {
@@ -493,9 +497,12 @@ final class AppState: ObservableObject {
         var q = Query(); var words: [String] = []
         for tok in raw.lowercased().split(separator: " ") {
             if tok.hasPrefix("from:") { q.from = String(tok.dropFirst(5)) }
+            else if tok.hasPrefix("subject:") { q.subject = String(tok.dropFirst(8)) }
             else if tok == "is:unread" { q.unread = true }
             else if tok == "is:read" { q.unread = false }
             else if tok == "is:starred" { q.starred = true }
+            else if tok.hasPrefix("to:") || tok.hasPrefix("cc:") || tok == "has:attachment"
+                 || tok.hasPrefix("label:") || tok.hasPrefix("before:") || tok.hasPrefix("after:") { q.serverOnly = true }
             else { words.append(String(tok)) }
         }
         q.text = words.joined(separator: " ")
@@ -697,8 +704,9 @@ final class AppState: ObservableObject {
         var inReplyTo: String? = nil; var references: String? = nil; var threadGmailId: String? = nil
     }
     @Published var composeSeed = ComposeSeed()
-    private func composePrefix() -> String {
-        let s = configRef?.signature ?? ""
+    func accountEmail(_ id: Int) -> String? { accounts.first { $0.id == id }?.email }
+    private func composePrefix(for email: String? = nil) -> String {
+        let s = configRef?.signature(for: email ?? accountEmail(scopeAccountId)) ?? ""
         return s.isEmpty ? "\n\n" : "\n\n-- \n\(s)\n\n"
     }
     private func composeHTML(_ body: String) -> String {
@@ -710,7 +718,7 @@ final class AppState: ObservableObject {
         let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
         let parentId = latest?.rfcMessageId ?? t.lastMessageId
         let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
-        composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: composePrefix() + quote(t),
+        composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t),
                                   inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)  // sig+quote
         composeOpen = true
     }
@@ -723,12 +731,12 @@ final class AppState: ObservableObject {
         let others = (latest?.allRecipients ?? []).map(GmailSource.email)
             .filter { !$0.isEmpty && $0.lowercased() != me && $0.lowercased() != toAddr.lowercased() }
         let cc = Array(Set(others)).sorted().joined(separator: ", ")
-        composeSeed = ComposeSeed(to: toAddr, cc: cc, subject: prefixed(t.subject, "re:"), body: composePrefix() + quote(t),
+        composeSeed = ComposeSeed(to: toAddr, cc: cc, subject: prefixed(t.subject, "re:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t),
                                   inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)
         composeOpen = true
     }
     func forward(_ t: MailThread) {
-        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix() + quote(t))
+        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t))
         composeOpen = true
     }
     private func prefixed(_ s: String, _ p: String) -> String { s.lowercased().hasPrefix(p) ? s : "\(p) \(s)" }
