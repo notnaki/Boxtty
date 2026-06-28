@@ -33,6 +33,9 @@ struct CommandPaletteView: View {
             PaletteAction(label: "reply all", hint: "a") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) } },
             PaletteAction(label: "forward", hint: "f") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) } },
             PaletteAction(label: "mark as spam", hint: "!") { if let id = state.actionTargetId { state.markSpam(id) } },
+            PaletteAction(label: "AI: summarize thread", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.summarize, t) } },
+            PaletteAction(label: "AI: smart reply", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.smartReply, t) } },
+            PaletteAction(label: "AI: action items", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.actionItems, t) } },
         ]
         for acc in state.accounts {
             base.append(PaletteAction(label: "switch to \(acc.email)", hint: nil) { state.scope = .account(acc.id); state.back() })
