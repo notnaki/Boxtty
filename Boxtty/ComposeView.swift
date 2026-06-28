@@ -19,6 +19,8 @@ struct ComposeView: View {
     @State private var initialBody = ""
     @State private var confirmDiscard = false
     @State private var preview = false
+    @State private var showSchedulePicker = false
+    @State private var scheduleDate = Date().addingTimeInterval(3600)
 
     private var snippets: [String] { config.composeSnippets }
 
@@ -114,17 +116,19 @@ struct ComposeView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
                 .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
-                Menu {
-                    ForEach(SnoozePreset.allCases) { p in
-                        Button {
-                            state.scheduleSend(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
-                                               inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                                               threadGmailId: state.composeSeed.threadGmailId, at: p.date())
-                            dismiss()
-                        } label: { Label(p.label, systemImage: p.icon) }
-                    }
-                } label: { Image(systemName: "clock") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Send later")
+                Button { showSchedulePicker = true } label: {
+                    Image(systemName: "clock").font(.system(size: 14)).foregroundStyle(Theme.muted).frame(width: 30, height: 30).contentShape(Rectangle())
+                }.buttonStyle(.plain).help("Send later")
+                .popover(isPresented: $showSchedulePicker, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(SnoozePreset.allCases) { p in
+                            Button { sched(p.date()) } label: { Label(p.label, systemImage: p.icon).font(Theme.mono(11.5)).foregroundStyle(Theme.body) }.buttonStyle(.plain)
+                        }
+                        Divider().overlay(Theme.lineSoft)
+                        DatePicker("", selection: $scheduleDate, in: Date()..., displayedComponents: [.date, .hourAndMinute]).labelsHidden().datePickerStyle(.compact)
+                        Button("schedule send") { sched(scheduleDate) }.buttonStyle(.borderedProminent).tint(config.accent).font(Theme.mono(11.5, .medium))
+                    }.padding(14).frame(width: 230)
+                }
                 Button {
                     state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                     inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
@@ -168,6 +172,12 @@ struct ComposeView: View {
         !to.isEmpty || !subject.isEmpty || !attachments.isEmpty || messageBody != initialBody
     }
     private func tryClose() { if hasContent { confirmDiscard = true } else { dismiss() } }
+    private func sched(_ date: Date) {
+        state.scheduleSend(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
+                           inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
+                           threadGmailId: state.composeSeed.threadGmailId, at: date)
+        showSchedulePicker = false; dismiss()
+    }
 
     /// Append a snippet (TextEditor has no caret binding before macOS 15).
     // ponytail: append-at-end; switch to TextSelection insertion if we ever bump the target to 15+
