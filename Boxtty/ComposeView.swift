@@ -40,6 +40,7 @@ struct ComposeView: View {
                 Divider().overlay(Theme.lineSoft).padding(.leading, 16)
                 field("subject", text: $subject)
             }
+            .zIndex(10)   // keep recipient dropdowns above the snippet bar + body below
             Divider().overlay(Theme.lineSoft)
             // shorthand snippet bar
             HStack(spacing: 6) {
