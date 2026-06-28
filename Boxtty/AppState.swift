@@ -59,7 +59,9 @@ final class AppState: ObservableObject {
     @Published var paletteOpen = false
     @Published var connectOpen = false
     @Published var settingsOpen = false
-    @Published var sidebarCollapsed = false
+    @Published var sidebarCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed") {
+        didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: "sidebarCollapsed") }
+    }
     @Published var sidebarWidth: CGFloat = {
         let v = UserDefaults.standard.double(forKey: "sidebarWidth")
         return v >= 180 && v <= 420 ? CGFloat(v) : 240
