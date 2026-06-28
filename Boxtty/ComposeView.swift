@@ -21,6 +21,7 @@ struct ComposeView: View {
     @State private var preview = false
     @State private var showSchedulePicker = false
     @State private var scheduleDate = Date().addingTimeInterval(3600)
+    @FocusState private var bodyFocused: Bool
 
     private var snippets: [String] { config.composeSnippets }
 
@@ -102,7 +103,7 @@ struct ComposeView: View {
                 }.frame(minHeight: 200)
             } else {
                 TextEditor(text: $messageBody).font(Theme.mono(12.5)).foregroundStyle(Theme.body)
-                    .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200)
+                    .scrollContentBackground(.hidden).padding(12).frame(minHeight: 200).focused($bodyFocused)
             }
             Divider().overlay(Theme.lineSoft)
             HStack {
@@ -165,6 +166,7 @@ struct ComposeView: View {
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
             showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; initialBody = messageBody; attachments = state.composeSeed.attachments; loaded = true
+            if !to.isEmpty { bodyFocused = true }
         }
     }
 
