@@ -87,6 +87,13 @@ final class AppState: ObservableObject {
             catch { aiResult = "error: \(error.localizedDescription)" }
         }
     }
+    /// Run the user's Lua hook (if any) for each newly-arrived thread.
+    private func fireHooks(_ arrived: [MailThread]) {
+        guard notifiedBaseline, LuaHooks.enabled else { return }   // skip the initial bulk load
+        for t in arrived.prefix(20) {   // ponytail: cap the burst; raise if real inboxes need more per sync
+            LuaHooks.fire(event: "message_received", thread: t, account: accountEmail(t.accountId))
+        }
+    }
     private var autoLabeled = Set<String>()   // gmailIds already classified, so we don't re-spend on reloads
     /// Classify newly-arrived inbox threads with the AI provider and apply the chosen label in Gmail.
     private func autoLabelArrivals(_ arrived: [MailThread]) {
@@ -259,6 +266,7 @@ final class AppState: ObservableObject {
             }
             notifyArrivals(merged)
             autoLabelArrivals(arrived)
+            fireHooks(arrived)
             for t in merged { if let e = t.fromEmail { ContactBook.shared.remember(name: t.sender, email: e) } }
             ContactBook.shared.save()
             threads = merged
