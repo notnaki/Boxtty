@@ -4,12 +4,27 @@ struct RootView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
     @FocusState private var keyFocus: Bool
+    @State private var pendingG = false   // vim-style: g then a folder key
 
     private var windowRadius: CGFloat { config.radius }
     private var reading: Bool { !state.panes.isEmpty }   // a mail is open
 
     private func handleKey(_ p: KeyPress) -> KeyPress.Result {
         if state.editing { return .ignored }   // typing in search/compose — let the field have the keys
+        if pendingG {
+            pendingG = false
+            switch p.characters {
+            case "i": state.go(.inbox);   return .handled
+            case "s": state.go(.starred); return .handled
+            case "e": state.go(.sent);    return .handled
+            case "d": state.go(.drafts);  return .handled
+            case "a": state.go(.archive); return .handled
+            case "z": state.go(.snoozed); return .handled
+            case "t": state.go(.trash);   return .handled
+            default:  break
+            }
+        }
+        if p.characters == "g", p.modifiers.isEmpty { pendingG = true; return .handled }
         if p.modifiers.contains(.option) {     // ⌥←/⌥→ cycle accounts (companion to the swipe + dot rail)
             if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
             if p.key == .rightArrow { state.cycleScope(1);  return .handled }
