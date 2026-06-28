@@ -55,6 +55,16 @@ struct GmailSource: MailSource {
                 for ref in list.threads ?? [] where seen.insert(ref.id).inserted { ids.append(ref.id) }
             }
         }
+        // also pull the latest of each tab category — the top-30 INBOX is often all Primary, which
+        // would leave Social/Promotions/Updates looking empty until you paged in.
+        for cat in ["social", "promotions", "updates"] {
+            let raw = "in:inbox category:\(cat)"
+            let cq = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+            if let data = try? await request("threads?q=\(cq)&maxResults=15"),
+               let list = try? JSONDecoder().decode(ThreadList.self, from: data) {
+                for ref in list.threads ?? [] where seen.insert(ref.id).inserted { ids.append(ref.id) }
+            }
+        }
         var out: [MailThread] = []
         // ONE batch request per 100 threads instead of one GET each (the old N+1, ~60 round-trips).
         for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0+100, ids.count)]) }) {
