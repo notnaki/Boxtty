@@ -71,7 +71,7 @@ struct ComposeView: View {
                 }
                 Button { importing = true } label: {
                     Image(systemName: "paperclip").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                }.buttonStyle(.plain).help("attach files")
+                }.buttonStyle(.plain).help("attach files (⌘⇧A)").keyboardShortcut("a", modifiers: [.command, .shift])
             }
             .padding(.horizontal, 14).padding(.vertical, 7)
             if !attachments.isEmpty {
