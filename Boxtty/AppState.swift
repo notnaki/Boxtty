@@ -415,6 +415,11 @@ final class AppState: ObservableObject {
         case "trash":   guard !t.trashed else { return false };  t.trashed = true;  remoteGid(g) { try await self.source.trash($0) }
         case "read":    guard t.unread else { return false };    t.unread = false;  remoteGid(g) { try await self.source.setRead($0, true) }
         case "star":    guard !t.starred else { return false };  t.starred = true;  remoteGid(g) { try await self.source.setStarred($0, true) }
+        case "label":
+            guard !r.labelName.isEmpty else { return false }
+            let already = t.labels.contains { labelNames[t.accountId]?[$0]?.lowercased() == r.labelName.lowercased() }
+            guard !already else { return false }
+            remoteGid(g) { try await self.source.applyLabel($0, name: r.labelName) }
         default: return false
         }
         return true

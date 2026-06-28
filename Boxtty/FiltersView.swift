@@ -57,8 +57,13 @@ struct FiltersView: View {
                 .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
             Text("→").font(Theme.mono(11)).foregroundStyle(Theme.faint)
             Picker("", selection: rule.action) {
-                Text("archive").tag("archive"); Text("trash").tag("trash"); Text("read").tag("read"); Text("star").tag("star")
+                Text("archive").tag("archive"); Text("trash").tag("trash"); Text("read").tag("read"); Text("star").tag("star"); Text("label").tag("label")
             }.labelsHidden().frame(width: 90)
+            if rule.action.wrappedValue == "label" {
+                TextField("label", text: rule.labelName).textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 90)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
+            }
             Button { state.rules.removeAll { $0.id == rule.wrappedValue.id }; state.saveRules() } label: {
                 Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(Theme.faint)
             }.buttonStyle(.plain)

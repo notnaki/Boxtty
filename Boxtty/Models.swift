@@ -104,7 +104,8 @@ struct MailRule: Codable, Identifiable, Hashable {
     var field = "from"        // from | subject
     var op = "contains"       // contains | not_contains | is
     var value = ""
-    var action = "archive"    // archive | trash | read | star
+    var action = "archive"    // archive | trash | read | star | label
+    var labelName = ""        // for action == "label"
     func matches(_ t: MailThread) -> Bool {
         let v = value.lowercased().trimmingCharacters(in: .whitespaces)
         guard !v.isEmpty else { return false }
