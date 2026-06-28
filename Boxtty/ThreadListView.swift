@@ -149,6 +149,19 @@ private struct ThreadRow: View {
                     Text(thread.snippet).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
             }
+            .overlay(alignment: .trailing) {
+                if hovering && !state.hasSelection {
+                    HStack(spacing: 5) {
+                        rowAction("archivebox", "archive") { state.archive(thread.id) }
+                        rowAction("clock", "snooze") { state.snooze(thread.id) }
+                        rowAction(thread.starred ? "star.slash" : "star", thread.starred ? "unstar" : "star") { state.toggleStar(thread.id) }
+                        rowAction("trash", "trash") { state.trash(thread.id) }
+                    }
+                    .padding(.leading, 20).padding(.trailing, 12)
+                    .background(LinearGradient(colors: [Theme.elevated.opacity(0), Theme.elevated, Theme.elevated],
+                                               startPoint: .leading, endPoint: .trailing))
+                }
+            }
             .padding(.trailing, 14).padding(.vertical, config.rowPad)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(isSelected ? config.accent.opacity(0.16)
@@ -158,6 +171,14 @@ private struct ThreadRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+    private func rowAction(_ icon: String, _ help: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: icon).font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                .frame(width: 24, height: 24)
+                .background(Theme.surface3, in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.lineSoft, lineWidth: 1))
+        }.buttonStyle(.plain).help(help)
     }
 }
 
