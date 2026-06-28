@@ -38,7 +38,7 @@ struct ThreadListView: View {
     private var categoryBar: some View {
         HStack(spacing: 4) {
             ForEach(InboxCategory.allCases) { c in
-                Button { state.inboxCategory = c; state.cursorId = state.visibleThreads.first?.id } label: {
+                Button { state.selectCategory(c) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: c.icon).font(.system(size: 9))
                         Text(c.rawValue).font(Theme.mono(11, state.inboxCategory == c ? .semibold : .regular))
@@ -96,7 +96,7 @@ struct ThreadListView: View {
         .overlay { if open { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Theme.lineSoft, lineWidth: 1) } }
         .contentShape(Rectangle())
         .onTapGesture { if !open { searchOpen = true; searchFocused = true } }
-        .onChange(of: searchFocused) { if !searchFocused && state.search.isEmpty { searchOpen = false } }
+        .onChange(of: searchFocused) { state.editing = searchFocused; if !searchFocused && state.search.isEmpty { searchOpen = false } }
         .animation(.easeOut(duration: 0.16), value: open)
         .help("search (⌘K for the full palette)")
     }

@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
     @Published var scope: MailboxScope = .allInboxes
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
+    @Published var editing = false   // a text field (search) has focus ⇒ suspend single-key shortcuts
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
     @Published var cursorId: Int?
@@ -845,6 +846,35 @@ final class AppState: ObservableObject {
     private var scopeAccountId: Int {
         if case .account(let id) = scope { return id }
         return accounts.first?.id ?? 1
+    }
+
+    // ── Arc-style account switching ───────────────────────────────────────
+    /// All switchable scopes in order: all-inboxes first, then each account.
+    var orderedScopes: [MailboxScope] { [.allInboxes] + accounts.map { .account($0.id) } }
+    /// Switch to the next/previous account scope (wraps). `dir`: +1 next, -1 prev.
+    func cycleScope(_ dir: Int) {
+        let all = orderedScopes
+        guard all.count > 1, let i = all.firstIndex(of: scope) else { return }
+        let n = ((i + dir) % all.count + all.count) % all.count
+        go(scope: all[n])
+    }
+
+    /// Switch the inbox category tab. Social/Promotions/Updates are sparse in the recent window, so
+    /// pull them from the server (Gmail `category:`) and keep them across reloads.
+    func selectCategory(_ c: InboxCategory) {
+        inboxCategory = c
+        cursorId = visibleThreads.first?.id
+        guard isConnected, c != .all, c != .primary else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let results = try? await self.source.searchThreads("in:inbox category:\(c.rawValue)"), !results.isEmpty else { return }
+            let known = Set(self.threads.compactMap(\.gmailId))
+            let fresh = results.filter { $0.gmailId.map { !known.contains($0) } ?? false }
+            guard !fresh.isEmpty else { return }
+            for g in fresh.compactMap(\.gmailId) { self.pagedGids.insert(g) }   // survive reloads like paged-in mail
+            self.threads.append(contentsOf: fresh)
+            if self.cursorId == nil { self.cursorId = self.visibleThreads.first?.id }
+        }
     }
 
     private func advanceSelectionAwayFrom(_ id: Int) {

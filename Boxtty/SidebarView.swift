@@ -36,19 +36,55 @@ struct SidebarView: View {
         .scrollContentBackground(.hidden)
         .background(Color.clear)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button { state.settingsOpen = true } label: {
-                    Label("settings", systemImage: "gearshape").font(Theme.mono(11)).foregroundStyle(Theme.muted)
-                }.buttonStyle(.plain)
-                Spacer()
-                Button { state.connectOpen = true } label: {
-                    Text("add account").font(Theme.mono(11, .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
-                }.buttonStyle(.plain).foregroundStyle(Theme.text)
+            VStack(spacing: 0) {
+                if state.isConnected && state.orderedScopes.count > 1 {
+                    AccountDots().padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
+                }
+                HStack {
+                    Button { state.settingsOpen = true } label: {
+                        Label("settings", systemImage: "gearshape").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                    }.buttonStyle(.plain)
+                    Spacer()
+                    Button { state.connectOpen = true } label: {
+                        Text("add account").font(Theme.mono(11, .medium))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+                    }.buttonStyle(.plain).foregroundStyle(Theme.text)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
         }
+    }
+}
+
+/// Arc-style account switcher rail: a strip of colored dots (an "all inboxes" dot first, then one
+/// per account). Click a dot to switch scope; the active dot scales up with a ring.
+private struct AccountDots: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        HStack(spacing: 11) {
+            dot(.allInboxes, color: Theme.muted, all: true, help: "all inboxes")
+            ForEach(state.accounts) { acc in
+                dot(.account(acc.id), color: Theme.accountTint(acc.id), all: false, help: acc.email)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+    @ViewBuilder private func dot(_ scope: MailboxScope, color: Color, all: Bool, help: String) -> some View {
+        let on = state.scope == scope
+        Button { withAnimation(.easeOut(duration: 0.2)) { state.go(scope: scope) } } label: {
+            ZStack {
+                Circle().fill(color).frame(width: 9, height: 9)
+                if all { Circle().fill(Theme.surface).frame(width: 3.5, height: 3.5) }
+            }
+            .opacity(on ? 1 : 0.4)
+            .scaleEffect(on ? 1.18 : 1)
+            .overlay(Circle().stroke(color.opacity(on ? 0.45 : 0), lineWidth: 2).frame(width: 15, height: 15))
+            .frame(width: 16, height: 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help)
+        .animation(.easeOut(duration: 0.18), value: on)
     }
 }
 

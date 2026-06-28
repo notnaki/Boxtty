@@ -9,6 +9,7 @@ struct RootView: View {
     private var reading: Bool { !state.panes.isEmpty }   // a mail is open
 
     private func handleKey(_ p: KeyPress) -> KeyPress.Result {
+        if state.editing { return .ignored }   // typing in search/compose — let the field have the keys
         if p.modifiers.contains(.command) { return .ignored }
         switch p.key {
         case .upArrow:   state.move(by: -1); return .handled
@@ -69,6 +70,10 @@ struct RootView: View {
                     HStack(spacing: 0) {
                         ThreadListView()
                             .frame(minWidth: reading ? 280 : nil, maxWidth: reading ? config.listWidth : .infinity)
+                            .id(state.scope)
+                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                    removal: .opacity))
+                            .animation(.easeOut(duration: 0.22), value: state.scope)
 
                         if reading {
                             PaneResizer(config: config)
@@ -93,6 +98,7 @@ struct RootView: View {
                         }
                     }
                     .background(Theme.canvas)
+                    .background(SwipeCatcher { state.cycleScope($0) })
                     .clipShape(RoundedRectangle(cornerRadius: windowRadius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: windowRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
                     .padding(.bottom, 8)
