@@ -265,6 +265,15 @@ private struct BulkBar: View {
             act("moon.zzz", "snooze") { state.snoozeSelected() }
             act("star", "star") { state.starSelected() }
             act("envelope.open", "read") { state.readSelected() }
+            if !state.labelNames.isEmpty {
+                Menu {
+                    ForEach(state.labelNames.sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { _, name in
+                        Button(name) { state.labelSelected(name: name) }
+                    }
+                } label: {
+                    Image(systemName: "tag").font(.system(size: 12)).foregroundStyle(Theme.body).frame(width: 26, height: 24).contentShape(Rectangle())
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("label selected")
+            }
             Button { state.clearSelection() } label: { Text("clear").font(Theme.mono(11)).foregroundStyle(Theme.muted) }
                 .buttonStyle(.plain).padding(.leading, 6)
         }

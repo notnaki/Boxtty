@@ -718,6 +718,13 @@ let nc = UNUserNotificationCenter.current()
         toast = Toast(text: "labeled \(n)", undoable: false)
         Task { [weak self] in try? await self?.source.applyLabel(g, name: n); self?.reload() }
     }
+    func labelSelected(name: String) {
+        let gids = threads.filter { selectedIds.contains($0.id) }.compactMap(\.gmailId)
+        guard !gids.isEmpty else { return }
+        toast = Toast(text: "labeled \(gids.count)", undoable: false)
+        Task { [weak self] in for g in gids { try? await self?.source.applyLabel(g, name: name) }; self?.reload() }
+        clearSelection()
+    }
     func toggleLabel(_ t: MailThread, id: String, name: String) {
         guard let g = t.gmailId else { return }
         let applied = t.labels.contains(id)
