@@ -62,25 +62,32 @@ struct SidebarView: View {
 private struct AccountDots: View {
     @EnvironmentObject var state: AppState
     var body: some View {
-        HStack(spacing: 11) {
-            dot(.allInboxes, color: Theme.muted, all: true, help: "all inboxes")
+        HStack(spacing: 10) {
+            dot(.allInboxes, color: Theme.muted, all: true, help: "all inboxes", unread: state.inboxUnread)
             ForEach(state.accounts) { acc in
-                dot(.account(acc.id), color: Theme.accountTint(acc.id), all: false, help: acc.email)
+                dot(.account(acc.id), color: Theme.accountTint(acc.id), all: false, help: acc.email, unread: state.accountUnread(acc.id))
             }
             Spacer(minLength: 0)
         }
     }
-    @ViewBuilder private func dot(_ scope: MailboxScope, color: Color, all: Bool, help: String) -> some View {
+    @ViewBuilder private func dot(_ scope: MailboxScope, color: Color, all: Bool, help: String, unread: Int) -> some View {
         let on = state.scope == scope
         Button { withAnimation(.easeOut(duration: 0.2)) { state.go(scope: scope) } } label: {
-            ZStack {
-                Circle().fill(color).frame(width: 9, height: 9)
-                if all { Circle().fill(Theme.surface).frame(width: 3.5, height: 3.5) }
+            HStack(spacing: 4) {
+                ZStack {
+                    Circle().fill(color).frame(width: 9, height: 9)
+                    if all { Circle().fill(Theme.surface).frame(width: 3.5, height: 3.5) }
+                }
+                .opacity(on ? 1 : 0.4)
+                .scaleEffect(on ? 1.18 : 1)
+                .overlay(Circle().stroke(color.opacity(on ? 0.45 : 0), lineWidth: 2).frame(width: 15, height: 15))
+                .frame(width: 16, height: 16)
+                if unread > 0 {
+                    Text(unread > 99 ? "99+" : "\(unread)")
+                        .font(Theme.mono(9, on ? .semibold : .regular))
+                        .foregroundStyle(on ? Theme.text : Theme.faint)
+                }
             }
-            .opacity(on ? 1 : 0.4)
-            .scaleEffect(on ? 1.18 : 1)
-            .overlay(Circle().stroke(color.opacity(on ? 0.45 : 0), lineWidth: 2).frame(width: 15, height: 15))
-            .frame(width: 16, height: 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help)
