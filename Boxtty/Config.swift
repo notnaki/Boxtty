@@ -30,6 +30,7 @@ final class Config: ObservableObject {
     // compose
     @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
     @Published var markdownCompose: Bool = true  // compile **markdown** to HTML on send
+    @Published var composeSnippets: [String] = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
     @Published var signature: String = ""        // global default, stored in signature.txt (multi-line)
     @Published var signatures: [String: String] = [:]   // per-account override (email → sig), signatures.json
     /// The signature for a sending account, falling back to the global one.
@@ -103,6 +104,7 @@ final class Config: ObservableObject {
         [compose]
         undo_send_seconds = \(undoSendSeconds)
         markdown = \(markdownCompose)
+        snippets = "\(composeSnippets.joined(separator: " | "))"
 
         [sync]
         idle = \(syncIdle)
@@ -151,6 +153,7 @@ final class Config: ObservableObject {
         if let b = kv["mail.block_remote_images"] { blockRemoteImages = (b == "true") }
         if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
         if let b = kv["compose.markdown"] { markdownCompose = (b == "true") }
+        if let sn = kv["compose.snippets"] { let parts = sn.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }; if !parts.isEmpty { composeSnippets = parts } }
         if let b = kv["sync.idle"] { syncIdle = (b == "true") }
         if let b = kv["sync.cache_all"] { cacheAllOnConnect = (b == "true") }
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }

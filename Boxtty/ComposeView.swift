@@ -20,8 +20,7 @@ struct ComposeView: View {
     @State private var confirmDiscard = false
     @State private var preview = false
 
-    // ponytail: hardcoded sign-offs; move to config.toml if people want their own
-    private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
+    private var snippets: [String] { config.composeSnippets }
 
     var body: some View {
         VStack(spacing: 0) {
