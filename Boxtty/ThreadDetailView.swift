@@ -201,6 +201,18 @@ private struct MessageBlock: View {
     private var attachmentRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                if message.attachments.count > 1 {
+                    Button { for a in message.attachments { state.saveAttachment(a, from: message) } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.down.circle").font(.system(size: 11))
+                            Text("save all (\(message.attachments.count))").font(Theme.mono(11))
+                        }
+                        .foregroundStyle(config.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Theme.elevated, in: Capsule())
+                        .overlay(Capsule().stroke(config.accent.opacity(0.4), lineWidth: 1))
+                    }.buttonStyle(.plain).help("Download all attachments")
+                }
                 ForEach(message.attachments, id: \.self) { att in
                     Button { state.saveAttachment(att, from: message) } label: {
                         HStack(spacing: 6) {
