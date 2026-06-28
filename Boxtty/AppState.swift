@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
     @Published var scope: MailboxScope = .allInboxes
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
+    @Published var unreadOnly = false
     @Published var editing = false   // a text field (search) has focus ⇒ suspend single-key shortcuts
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
@@ -544,6 +545,7 @@ final class AppState: ObservableObject {
         }
         var list = threads.filter { folder.contains($0) }
         if folder == .inbox, inboxCategory != .all { list = list.filter { inboxCategory.matches($0.triage) } }
+        if unreadOnly { list = list.filter { $0.unread } }
         if case .account(let id) = scope { list = list.filter { $0.accountId == id } }
         return list.sorted { $0.date > $1.date }
     }

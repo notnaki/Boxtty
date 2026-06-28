@@ -78,6 +78,12 @@ struct ThreadListView: View {
                 Text("\(count) CONVERSATIONS").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
             }
             Spacer()
+            Button { state.unreadOnly.toggle(); state.cursorId = state.visibleThreads.first?.id } label: {
+                Text("unread").font(Theme.mono(11, state.unreadOnly ? .semibold : .regular))
+                    .foregroundStyle(state.unreadOnly ? Theme.text : Theme.muted)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(state.unreadOnly ? config.accent.opacity(0.14) : .clear, in: Capsule())
+            }.buttonStyle(.plain).help("show only unread")
             if state.folder == .trash && count > 0 {
                 Button { confirmEmptyTrash = true } label: {
                     Text("empty trash").font(Theme.mono(11, .medium)).foregroundStyle(Theme.muted)
