@@ -201,7 +201,14 @@ private struct ThreadRow: View {
                             .foregroundStyle(thread.unread ? Theme.text : Theme.body).lineLimit(1)
                         Spacer(minLength: 6)
                         if thread.starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(config.accent) }
-                        Text(shortTime(thread.date)).font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                        if state.folder == .snoozed, let until = thread.snoozedUntil {
+                            HStack(spacing: 3) {
+                                Image(systemName: "moon.zzz").font(.system(size: 8))
+                                Text(shortTime(until))
+                            }.font(Theme.mono(10)).foregroundStyle(config.accent)
+                        } else {
+                            Text(shortTime(thread.date)).font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                        }
                     }
                     HStack(spacing: 6) {
                         Text(thread.subject).font(Theme.mono(12.5))
