@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var config: Config
@@ -182,6 +183,8 @@ struct SettingsView: View {
                         Text("config file").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
                         Text("~/.config/boxtty/config.toml").font(Theme.mono(11)).foregroundStyle(Theme.body).textSelection(.enabled)
                         Text("edits apply live — no relaunch.").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                        Button("reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Config.path]) }
+                            .buttonStyle(.plain).font(Theme.mono(10.5)).foregroundStyle(config.accent).padding(.top, 2)
                     }
                 }
                 .padding(24)
