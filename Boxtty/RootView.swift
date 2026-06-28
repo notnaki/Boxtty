@@ -21,10 +21,12 @@ struct RootView: View {
             case "a": state.go(.archive); return .handled
             case "z": state.go(.snoozed); return .handled
             case "t": state.go(.trash);   return .handled
+            case "g": if let f = state.visibleThreads.first?.id { state.cursorId = f }; return .handled  // gg ⇒ top
             default:  break
             }
         }
         if p.characters == "g", p.modifiers.isEmpty { pendingG = true; return .handled }
+        if p.characters == "G" { if let l = state.visibleThreads.last?.id { state.cursorId = l }; return .handled }  // G ⇒ bottom
         if p.characters == "/", p.modifiers.isEmpty { state.focusSearchTick += 1; return .handled }
         if p.characters == "?" { state.helpOpen = true; return .handled }
         if p.modifiers.contains(.option) {     // ⌥←/⌥→ cycle accounts (companion to the swipe + dot rail)
