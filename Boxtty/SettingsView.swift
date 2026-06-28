@@ -104,6 +104,11 @@ struct SettingsView: View {
 
                     section("sync") {
                         toggleRow("instant push (IMAP IDLE)", $config.syncIdle, "new mail appears instantly; off = poll only")
+                        row("cache all mail") {
+                            Button(state.caching ? "caching…" : "cache now") { state.cacheAllMail() }
+                                .buttonStyle(.bordered).tint(config.accent).disabled(state.caching || !state.isConnected)
+                                .font(Theme.mono(11))
+                        }
                         row("poll every") {
                             HStack(spacing: 10) {
                                 Slider(value: Binding(get: { Double(config.pollSeconds) }, set: { config.pollSeconds = Int($0) }), in: 10...120, step: 5)

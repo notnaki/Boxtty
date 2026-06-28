@@ -25,6 +25,7 @@ struct CommandPaletteView: View {
             PaletteAction(label: "filters / rules", hint: nil) { state.filtersOpen = true },
             PaletteAction(label: "connect an account", hint: nil) { state.connectOpen = true },
             PaletteAction(label: "mark all inbox read", hint: nil) { state.markAllRead() },
+            PaletteAction(label: state.caching ? "caching all mail…" : "cache all mail", hint: nil) { state.cacheAllMail() },
             PaletteAction(label: "scheduled" + (state.scheduled.isEmpty ? "" : " (\(state.scheduled.count))"), hint: nil) { state.scheduledOpen = true },
             PaletteAction(label: "reply", hint: "r") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) } },
             PaletteAction(label: "reply all", hint: "a") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) } },
