@@ -692,6 +692,13 @@ final class AppState: ObservableObject {
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
+    func emptyTrash() {
+        let gids = threads.filter { $0.trashed }.compactMap(\.gmailId)
+        threads.removeAll { $0.trashed }
+        Task { for g in gids { try? await source.deleteThread(g) } }
+        toast = Toast(text: "trash emptied", undoable: false)
+    }
+
     func markSpam(_ id: Int) {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)

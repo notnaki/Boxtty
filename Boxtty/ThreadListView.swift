@@ -5,6 +5,7 @@ struct ThreadListView: View {
     @EnvironmentObject var config: Config
     @State private var searchOpen = false
     @FocusState private var searchFocused: Bool
+    @State private var confirmEmptyTrash = false
 
     var body: some View {
         let threads = state.visibleThreads
@@ -77,6 +78,17 @@ struct ThreadListView: View {
                 Text("\(count) CONVERSATIONS").font(Theme.label()).tracking(0.8).foregroundStyle(Theme.faint)
             }
             Spacer()
+            if state.folder == .trash && count > 0 {
+                Button { confirmEmptyTrash = true } label: {
+                    Text("empty trash").font(Theme.mono(11, .medium)).foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+                }.buttonStyle(.plain)
+                .confirmationDialog("Permanently delete all trashed mail?", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
+                    Button("Empty trash", role: .destructive) { state.emptyTrash() }
+                    Button("Cancel", role: .cancel) {}
+                }
+            }
             searchControl
         }
         .padding(.leading, 16).padding(.trailing, 14).frame(height: 50)
