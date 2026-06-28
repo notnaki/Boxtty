@@ -64,6 +64,12 @@ struct FiltersView: View {
                     .padding(.horizontal, 6).padding(.vertical, 3)
                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 5))
             }
+            let n = state.threads.filter { rule.wrappedValue.matches($0) }.count
+            if n > 0 {
+                Text("\(n)").font(Theme.mono(9.5, .medium)).foregroundStyle(config.accent)
+                    .padding(.horizontal, 5).padding(.vertical, 1).background(config.accent.opacity(0.12), in: Capsule())
+                    .help("\(n) loaded threads match")
+            }
             Button { state.rules.removeAll { $0.id == rule.wrappedValue.id }; state.saveRules() } label: {
                 Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(Theme.faint)
             }.buttonStyle(.plain)
