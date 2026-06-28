@@ -11,6 +11,12 @@ final class AppState: ObservableObject {
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
     @Published var unreadOnly = false
+    @Published var imageAllowlist: Set<String> = Set((UserDefaults.standard.array(forKey: "imageAllowlist") as? [String]) ?? [])
+    func imagesAllowed(_ email: String) -> Bool { imageAllowlist.contains(email.lowercased()) }
+    func allowImages(from email: String) {
+        let e = email.lowercased(); guard !e.isEmpty else { return }
+        imageAllowlist.insert(e); UserDefaults.standard.set(Array(imageAllowlist), forKey: "imageAllowlist")
+    }
     @Published var labelNames: [Int: [String: String]] = [:]   // accountId -> (labelId -> name)
     func labels(for accountId: Int) -> [String: String] { labelNames[accountId] ?? [:] }
     var hasLabels: Bool { labelNames.values.contains { !$0.isEmpty } }

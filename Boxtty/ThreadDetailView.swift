@@ -167,7 +167,7 @@ private struct MessageBlock: View {
             .buttonStyle(.plain)
             if expanded {
                 if let html = message.html, !html.isEmpty {
-                    let block = config.blockRemoteImages && !showImages && MailWebView.hasRemoteImages(html)
+                    let block = config.blockRemoteImages && !showImages && !state.imagesAllowed(message.fromEmail) && MailWebView.hasRemoteImages(html)
                     if block { imageBar }
                     MailWebView(html: block ? MailWebView.blockRemoteImages(html) : html, height: $webHeight, darkEmail: config.darkEmail)
                         .frame(height: webHeight)
@@ -200,6 +200,9 @@ private struct MessageBlock: View {
             Image(systemName: "photo").font(.system(size: 11)).foregroundStyle(Theme.faint)
             Text("Remote images hidden for privacy").font(Theme.mono(11)).foregroundStyle(Theme.muted)
             Spacer()
+            Button { state.allowImages(from: message.fromEmail); showImages = true } label: {
+                Text("always").font(Theme.mono(11)).foregroundStyle(Theme.muted)
+            }.buttonStyle(.plain).help("always show images from \(message.fromEmail)")
             Button { showImages = true } label: {
                 Text("show images").font(Theme.mono(11, .medium)).foregroundStyle(config.accent)
             }.buttonStyle(.plain)
