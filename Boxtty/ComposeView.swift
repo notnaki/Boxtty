@@ -16,6 +16,8 @@ struct ComposeView: View {
     @State private var from = ""
     @State private var attachments: [OutgoingAttachment] = []
     @State private var importing = false
+    @State private var initialBody = ""
+    @State private var confirmDiscard = false
 
     // ponytail: hardcoded sign-offs; move to config.toml if people want their own
     private let snippets = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
@@ -30,7 +32,7 @@ struct ComposeView: View {
                     }.labelsHidden().font(Theme.mono(11)).frame(maxWidth: 220)
                 }
                 Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
+                Button { tryClose() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider().overlay(Theme.lineSoft)
@@ -117,12 +119,16 @@ struct ComposeView: View {
                 } label: { Text("save draft").font(Theme.mono(12, .medium)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 Spacer()
-                Button { dismiss() } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
+                Button { tryClose() } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .frame(width: 560, height: 520)
         .background(Theme.elevated)
+        .confirmationDialog("Discard this message?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Keep editing", role: .cancel) {}
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard let urls = try? result.get() else { return }
             for url in urls {
@@ -137,9 +143,14 @@ struct ComposeView: View {
             guard !loaded else { return }
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
-            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; loaded = true
+            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; initialBody = messageBody; loaded = true
         }
     }
+
+    private var hasContent: Bool {
+        !to.isEmpty || !subject.isEmpty || !attachments.isEmpty || messageBody != initialBody
+    }
+    private func tryClose() { if hasContent { confirmDiscard = true } else { dismiss() } }
 
     /// Append a snippet (TextEditor has no caret binding before macOS 15).
     // ponytail: append-at-end; switch to TextSelection insertion if we ever bump the target to 15+
