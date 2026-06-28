@@ -100,6 +100,7 @@ struct ComposeView: View {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
+                .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
                 Menu {
                     ForEach(SnoozePreset.allCases) { p in
                         Button {
