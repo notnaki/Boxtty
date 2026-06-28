@@ -101,7 +101,7 @@ struct GmailSource: MailSource {
     /// Server-side search across ALL mail with Gmail operators (from:/to:/subject:/is:/has:/label:/before:...).
     func searchThreads(_ query: String) async throws -> [MailThread] {
         let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        guard let data = try? await request("threads?q=\(q)&maxResults=50"),
+        guard let data = try? await request("threads?q=\(q)&maxResults=100"),
               let list = try? JSONDecoder().decode(ThreadList.self, from: data) else { return [] }
         let ids = (list.threads ?? []).map(\.id)
         if ids.isEmpty { return [] }

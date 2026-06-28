@@ -210,26 +210,37 @@ private struct StatusBar: View {
 private struct EmptyListState: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
-    private var copy: (String, String, Bool) {
-        if !state.search.isEmpty { return ("no matches", "nothing here matches your search.", false) }
+    enum CTA { case none, connect, cache }
+    private var copy: (String, String, CTA) {
+        if !state.search.isEmpty { return ("no matches", "nothing here matches your search.", .none) }
+        if !state.isConnected { return ("a calmer inbox.", "connect an account to start reading and writing mail.", .connect) }
         switch state.folder {
-        case .inbox:   return ("a calmer inbox.", "connect an account to start reading and writing mail.", true)
-        case .starred: return ("no starred mail", "press s on a message to keep it here.", false)
-        case .snoozed: return ("nothing snoozed", "press z to snooze mail until later.", false)
-        case .sent:    return ("nothing sent yet", "messages you send land here.", false)
-        case .drafts:  return ("no drafts", "messages you start but don't send live here.", false)
-        case .archive: return ("no archived mail", "mail you archive lands here — all mail outside inbox, sent and trash.", false)
-        case .trash:   return ("trash is empty", "archived and deleted mail can be recovered from here.", false)
+        case .inbox:
+            if state.folder == .inbox && state.inboxCategory != .all && state.inboxCategory != .primary {
+                return ("nothing in \(state.inboxCategory.rawValue) yet", "cache all mail to pull older messages in this category.", .cache)
+            }
+            return ("all caught up.", "no mail here right now — cache all mail to pull in older messages.", .cache)
+        case .starred: return ("no starred mail", "press s on a message to keep it here.", .none)
+        case .snoozed: return ("nothing snoozed", "press z to snooze mail until later.", .none)
+        case .sent:    return ("nothing sent yet", "messages you send land here.", .none)
+        case .drafts:  return ("no drafts", "messages you start but don't send live here.", .none)
+        case .archive: return ("no archived mail", "mail you archive lands here — all mail outside inbox, sent and trash.", .none)
+        case .trash:   return ("trash is empty", "archived and deleted mail can be recovered from here.", .none)
         }
     }
     var body: some View {
-        let (head, sub, showConnect) = copy
+        let (head, sub, cta) = copy
         VStack(spacing: 12) {
             Image(systemName: state.folder.icon).font(.system(size: 26, weight: .light)).foregroundStyle(Theme.faint).padding(.bottom, 2)
             Text(head).font(Theme.mono(18, .semibold)).foregroundStyle(Theme.text)
             Text(sub).font(Theme.mono(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 300)
-            if showConnect {
+            switch cta {
+            case .connect:
                 Button("connect an account") { state.connectOpen = true }.buttonStyle(.borderedProminent).tint(config.accent)
+            case .cache:
+                Button(state.caching ? "caching…" : "cache all mail") { state.cacheAllMail() }
+                    .buttonStyle(.borderedProminent).tint(config.accent).disabled(state.caching)
+            case .none: EmptyView()
             }
         }
         .padding(40)

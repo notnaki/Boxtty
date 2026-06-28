@@ -194,6 +194,7 @@ final class AppState: ObservableObject {
     private var reloading = false
     private var reloadPending = false
     @Published var loadingMore = false
+    @Published var caching = false   // background full-inbox cache in progress
     @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
     private var exhausted = Set<Folder>()     // folders with no more older pages on the server
     private var pagedGids = Set<String>()     // threads paged-in beyond the fetched windows (archive / older) — preserve across reloads
@@ -330,6 +331,36 @@ final class AppState: ObservableObject {
             if fresh.isEmpty { exhausted.insert(folder); return }
             fresh.compactMap(\.gmailId).forEach { pagedGids.insert($0) }
             threads.append(contentsOf: fresh)
+        }
+    }
+
+    /// Page the entire inbox into the local cache (categories included) so search/browsing aren't
+    /// limited to the recent window. One batch request per ~100 threads; capped + cancellable-by-flag.
+    func cacheAllMail() {
+        guard isConnected, !caching else { return }
+        caching = true
+        toast = Toast(text: "caching all mail…", undoable: false)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.caching = false }
+            var cursor = self.threads.filter { Folder.inbox.contains($0) }.map(\.date).min() ?? Date()
+            let cap = 8000
+            while self.threads.count < cap {
+                let batch = (try? await self.source.loadOlder(query: "in:inbox",
+                              beforeEpoch: Int(cursor.timeIntervalSince1970), max: 100)) ?? []
+                if batch.isEmpty { break }
+                let known = Set(self.threads.compactMap(\.gmailId))
+                let fresh = batch.filter { t in t.gmailId.map { !known.contains($0) } ?? false }
+                fresh.compactMap(\.gmailId).forEach { self.pagedGids.insert($0) }
+                self.threads.append(contentsOf: fresh)
+                // advance the cursor past the oldest in the batch (—1s) so we always make progress, even
+                // when a whole batch was already cached.
+                let oldest = batch.map(\.date).min() ?? cursor
+                if oldest >= cursor { break }              // no older mail ⇒ done
+                cursor = oldest.addingTimeInterval(-1)
+                self.toast = Toast(text: "cached \(self.threads.count) threads…", undoable: false)
+            }
+            self.toast = Toast(text: "cached \(self.threads.count) threads", undoable: false)
         }
     }
     private func remote(_ id: Int, _ op: @escaping (String) async throws -> Void) {
