@@ -289,6 +289,9 @@ struct GmailSource: MailSource {
         let id = try await ensureLabelId(name)
         _ = try await request("threads/\(gid)/modify", method: "POST", json: ["addLabelIds": [id]])
     }
+    func removeLabel(_ gid: String, labelId: String) async throws {
+        _ = try await request("threads/\(gid)/modify", method: "POST", json: ["removeLabelIds": [labelId]])
+    }
     private func ensureLabelId(_ name: String) async throws -> String {
         struct R: Decodable { let labels: [L]?; struct L: Decodable { let id: String; let name: String } }
         if let data = try? await request("labels"),

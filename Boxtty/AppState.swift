@@ -710,12 +710,14 @@ let nc = UNUserNotificationCenter.current()
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
     }
 
-    func applyLabelToThread(_ t: MailThread, name: String) {
+    func toggleLabel(_ t: MailThread, id: String, name: String) {
         guard let g = t.gmailId else { return }
-        toast = Toast(text: "labeled \(name)", undoable: false)
+        let applied = t.labels.contains(id)
+        toast = Toast(text: (applied ? "removed " : "labeled ") + name, undoable: false)
         Task { [weak self] in
-            try? await self?.source.applyLabel(g, name: name)
-            self?.reload()   // refetch so the chip shows (labels are stored as IDs)
+            if applied { try? await self?.source.removeLabel(g, labelId: id) }
+            else { try? await self?.source.applyLabel(g, name: name) }
+            self?.reload()
         }
     }
 
