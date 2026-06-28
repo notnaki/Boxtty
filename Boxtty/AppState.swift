@@ -59,6 +59,7 @@ final class AppState: ObservableObject {
     private var pendingSend: Task<Void, Never>?
     private var pendingSendThreadId: Int?
     private var notifiedBaseline = false
+    private let notifDelegate = NotificationDelegate()
     struct Toast: Equatable { let text: String; let undoable: Bool }
 
     // ── persistence ───────────────────────────────────────────────────────
@@ -331,6 +332,7 @@ final class AppState: ObservableObject {
             for t in arrived.prefix(5) {
                 let c = UNMutableNotificationContent()
                 c.title = t.sender; c.subtitle = t.subject; c.body = t.snippet; c.sound = .default
+                c.userInfo = ["threadId": t.id]
                 UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: t.gmailId ?? UUID().uuidString, content: c, trigger: nil))
             }
         }
@@ -518,7 +520,10 @@ final class AppState: ObservableObject {
                 idleManagers.append(mgr); mgr.start()
             }
         }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+let nc = UNUserNotificationCenter.current()
+        nc.delegate = notifDelegate
+        notifDelegate.onOpen = { [weak self] id in self?.open(id) }
+        nc.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         toast = Toast(text: "connected \(accounts.count == 1 ? accounts[0].email : "\(accounts.count) accounts")", undoable: false)
     }
     func disconnectAccount(_ email: String) {
