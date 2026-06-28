@@ -276,14 +276,14 @@ struct GmailSource: MailSource {
         _ = try await request("threads/\(gid)/modify", method: "POST", json: [key: [value]])
     }
     /// Add a user label to a thread, creating the label if it doesn't exist yet.
-    /// All user labels for this account as id -> name (system labels excluded).
-    func labelNames() async throws -> [String: String] {
-        guard let data = try? await request("labels") else { return [:] }
+    /// This account's user labels, keyed by accountId so the aggregate keeps per-account IDs distinct.
+    func accountLabelNames() async throws -> [Int: [String: String]] {
+        guard let data = try? await request("labels") else { return [accountId: [:]] }
         struct R: Decodable { let labels: [L]?; struct L: Decodable { let id: String; let name: String; let type: String? } }
         let ls = (try? JSONDecoder().decode(R.self, from: data))?.labels ?? []
         var out: [String: String] = [:]
         for l in ls where l.type != "system" { out[l.id] = l.name }
-        return out
+        return [accountId: out]
     }
     func applyLabel(_ gid: String, name: String) async throws {
         let id = try await ensureLabelId(name)

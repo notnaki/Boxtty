@@ -11,7 +11,10 @@ final class AppState: ObservableObject {
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
     @Published var unreadOnly = false
-    @Published var labelNames: [String: String] = [:]
+    @Published var labelNames: [Int: [String: String]] = [:]   // accountId -> (labelId -> name)
+    func labels(for accountId: Int) -> [String: String] { labelNames[accountId] ?? [:] }
+    var hasLabels: Bool { labelNames.values.contains { !$0.isEmpty } }
+    var allLabelNames: [String] { Array(Set(labelNames.values.flatMap { $0.values })).sorted { $0.lowercased() < $1.lowercased() } }
     @Published var editing = false   // a text field (search) has focus ⇒ suspend single-key shortcuts
     @Published var panes: [Int] = []
     @Published var focusedPane = 0
@@ -62,6 +65,7 @@ final class AppState: ObservableObject {
     private var pendingSendThreadId: Int?
     private var notifiedBaseline = false
     private let notifDelegate = NotificationDelegate()
+    private var composeGen = 0   // bumps on every compose/reply/forward; guards async attachment fills
     struct Toast: Equatable { let text: String; let undoable: Bool }
 
     // ── persistence ───────────────────────────────────────────────────────
@@ -296,7 +300,7 @@ final class AppState: ObservableObject {
             if isConnected {
                 lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
                 serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
-                if labelNames.isEmpty, let names = try? await source.labelNames() { labelNames = names }
+                if labelNames.isEmpty, let names = try? await source.accountLabelNames() { labelNames = names }
                 if configRef?.cacheAllOnConnect == true, !didAutoCache { didAutoCache = true; cacheAllMail() }
             }
         }
@@ -870,8 +874,9 @@ let nc = UNUserNotificationCenter.current()
     private func composeHTML(_ body: String) -> String {
         (configRef?.markdownCompose ?? true) ? GmailSource.markdownToHTML(body) : GmailSource.plainToHTML(body)
     }
-    func compose() { composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
+    func compose() { composeGen += 1; composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
     func reply(_ t: MailThread) {
+        composeGen += 1
         let latest = bodies[t.id]?.last
         let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
         let parentId = latest?.rfcMessageId ?? t.lastMessageId
@@ -881,6 +886,7 @@ let nc = UNUserNotificationCenter.current()
         composeOpen = true
     }
     func replyAll(_ t: MailThread) {
+        composeGen += 1
         let latest = bodies[t.id]?.last
         let me = (accounts.first?.email ?? "").lowercased()
         let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
@@ -894,6 +900,7 @@ let nc = UNUserNotificationCenter.current()
         composeOpen = true
     }
     func forward(_ t: MailThread) {
+        composeGen += 1; let gen = composeGen
         let latest = bodies[t.id]?.last
         composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t))
         composeOpen = true
@@ -906,7 +913,8 @@ let nc = UNUserNotificationCenter.current()
                         atts.append(OutgoingAttachment(filename: a.name, mimeType: a.mime, data: d))
                     }
                 }
-                if !atts.isEmpty { self.composeSeed.attachments = atts }
+                guard self.composeGen == gen, !atts.isEmpty else { return }   // the forward composer is still on screen
+                self.composeSeed.attachments = atts
             }
         }
     }

@@ -47,7 +47,7 @@ protocol MailSource: Sendable {
     func searchThreads(_ query: String) async throws -> [MailThread]
     func applyLabel(_ gmailId: String, name: String) async throws
     func removeLabel(_ gmailId: String, labelId: String) async throws
-    func labelNames() async throws -> [String: String]
+    func accountLabelNames() async throws -> [Int: [String: String]]
 }
 extension MailSource {
     func currentHistoryId() async throws -> String? { nil }
@@ -62,7 +62,7 @@ extension MailSource {
     func searchThreads(_ query: String) async throws -> [MailThread] { [] }
     func applyLabel(_ gmailId: String, name: String) async throws {}
     func removeLabel(_ gmailId: String, labelId: String) async throws {}
-    func labelNames() async throws -> [String: String] { [:] }
+    func accountLabelNames() async throws -> [Int: [String: String]] { [:] }
 }
 
 struct MockMailSource: MailSource {

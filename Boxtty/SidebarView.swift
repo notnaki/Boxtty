@@ -31,9 +31,9 @@ struct SidebarView: View {
                 ForEach(Folder.allCases, id: \.self) { f in
                     NavRow(icon: f.icon, label: f.title, selected: state.folder == f, badge: count(f)) { state.go(f) }
                 }
-                if !state.labelNames.isEmpty {
+                if state.hasLabels {
                     SectionHeader("labels")
-                    ForEach(state.labelNames.sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { _, name in
+                    ForEach(state.allLabelNames, id: \.self) { name in
                         NavRow(icon: "tag", label: name) {
                             state.search = name.contains(" ") ? "label:\"\(name)\"" : "label:\(name)"
                         }

@@ -206,7 +206,7 @@ private struct ThreadRow: View {
                     HStack(spacing: 6) {
                         Text(thread.subject).font(Theme.mono(12.5))
                             .foregroundStyle(thread.unread ? Theme.text : Theme.muted).lineLimit(1)
-                        ForEach(thread.labels.compactMap { state.labelNames[$0] }.prefix(2), id: \.self) { name in
+                        ForEach(thread.labels.compactMap { state.labels(for: thread.accountId)[$0] }.prefix(2), id: \.self) { name in
                             Text(name).font(Theme.mono(9)).foregroundStyle(config.accent).lineLimit(1)
                                 .padding(.horizontal, 5).padding(.vertical, 0.5)
                                 .background(config.accent.opacity(0.12), in: Capsule())
@@ -265,9 +265,9 @@ private struct BulkBar: View {
             act("moon.zzz", "snooze") { state.snoozeSelected() }
             act("star", "star") { state.starSelected() }
             act("envelope.open", "read") { state.readSelected() }
-            if !state.labelNames.isEmpty {
+            if state.hasLabels {
                 Menu {
-                    ForEach(state.labelNames.sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { _, name in
+                    ForEach(state.allLabelNames, id: \.self) { name in
                         Button(name) { state.labelSelected(name: name) }
                     }
                 } label: {

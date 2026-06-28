@@ -60,9 +60,9 @@ final class AggregateSource: MailSource, @unchecked Sendable {
     func deleteThread(_ g: String) async throws { try await route(g) { try await $0.deleteThread($1) } }
     func applyLabel(_ g: String, name: String) async throws { try await route(g) { try await $0.applyLabel($1, name: name) } }
     func removeLabel(_ g: String, labelId: String) async throws { try await route(g) { try await $0.removeLabel($1, labelId: labelId) } }
-    func labelNames() async throws -> [String: String] {
-        var out: [String: String] = [:]
-        for (_, src) in sources { if let m = try? await src.labelNames() { out.merge(m) { a, _ in a } } }
+    func accountLabelNames() async throws -> [Int: [String: String]] {
+        var out: [Int: [String: String]] = [:]
+        for (_, src) in sources { if let m = try? await src.accountLabelNames() { out.merge(m) { a, _ in a } } }
         return out
     }
 

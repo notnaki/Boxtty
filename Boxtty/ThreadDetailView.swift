@@ -66,9 +66,9 @@ struct ThreadDetailView: View {
                     .frame(width: 30, height: 30).contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("AI assist")
-            if !state.labelNames.isEmpty {
+            if !state.labels(for: thread.accountId).isEmpty {
                 Menu {
-                    ForEach(state.labelNames.sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { id, name in
+                    ForEach(state.labels(for: thread.accountId).sorted { $0.value.lowercased() < $1.value.lowercased() }, id: \.key) { id, name in
                         Button { state.toggleLabel(thread, id: id, name: name) } label: {
                             if thread.labels.contains(id) { Label(name, systemImage: "checkmark") } else { Text(name) }
                         }
