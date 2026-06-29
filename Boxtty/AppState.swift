@@ -242,7 +242,7 @@ final class AppState: ObservableObject {
     private var reloadPending = false
     @Published var loadingMore = false
     @Published var caching = false   // background full-inbox cache in progress
-    @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
+    @Published var serverInboxUnread: Int? { didSet { updateDockBadge() } }   // authoritative inbox unread from Gmail label stats; refresh dock immediately
     private var exhausted = Set<String>()     // gmail queries (folder ± category) with no more older pages on the server
     private var pageCursor = [String: Date]()  // per-query contiguous frontier: how far back we've paged WITHOUT gaps
     private var pagedGids = Set<String>()     // threads paged-in beyond the fetched windows (archive / older) — preserve across reloads
@@ -755,14 +755,18 @@ let nc = UNUserNotificationCenter.current()
     func archive(_ id: Int) {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
+        let wasInboxUnread = Folder.inbox.contains(threads[i]) && threads[i].unread
         threads[i].archived = true
+        if wasInboxUnread { adjustInboxUnread(-1) }   // left the inbox ⇒ drop from unread count + dock
         remote(id) { try await self.source.archive($0) }
         toast = Toast(text: "archived", undoable: true)
     }
     func trash(_ id: Int) {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
+        let wasInboxUnread = Folder.inbox.contains(threads[i]) && threads[i].unread
         threads[i].trashed = true
+        if wasInboxUnread { adjustInboxUnread(-1) }   // left the inbox ⇒ drop from unread count + dock
         remote(id) { try await self.source.trash($0) }
         toast = Toast(text: "moved to trash", undoable: true)
     }
@@ -871,7 +875,10 @@ let nc = UNUserNotificationCenter.current()
         guard hasSelection else { return }
         snapshot()
         let ids = selectedIds
+        func inboxUnreadAmong() -> Int { ids.compactMap(index).filter { Folder.inbox.contains(threads[$0]) && threads[$0].unread }.count }
+        let before = inboxUnreadAmong()
         for id in ids { if let i = index(id) { op(&threads[i]) } }
+        adjustInboxUnread(inboxUnreadAmong() - before)   // read/archive/trash all drop these out of inbox-unread
         if let remoteOp {
             let gids = ids.compactMap { id in threads.first { $0.id == id }?.gmailId }
             gids.forEach { pendingGids.insert($0) }

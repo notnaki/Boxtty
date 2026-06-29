@@ -89,6 +89,14 @@ enum SelfCheck {
         m.undo()
         check(m.visibleThreads.count == inboxN, "undo restores the bulk archive")
 
+        // bulk read keeps the authoritative inbox-unread count in sync (drives the dock badge)
+        let u = AppState(persisted: false); u.go(.inbox)
+        let unreadIds = u.visibleThreads.filter { $0.unread }.prefix(2).map(\.id)
+        u.serverInboxUnread = 10
+        unreadIds.forEach { u.toggleSelect($0) }
+        u.readSelected()
+        check(u.serverInboxUnread == 10 - unreadIds.count, "bulk read decrements the inbox-unread count")
+
         if let data = try? JSONEncoder().encode(m.threads),
            let decoded = try? JSONDecoder().decode([MailThread].self, from: data) {
             check(decoded == m.threads, "threads survive a JSON round-trip")
