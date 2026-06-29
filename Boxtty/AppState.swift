@@ -1024,7 +1024,8 @@ let nc = UNUserNotificationCenter.current()
         return header + "\n" + quoted
     }
     func send(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
-              inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, from: String? = nil, attachments: [OutgoingAttachment] = []) {
+              inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, from: String? = nil, attachments: [OutgoingAttachment] = [],
+              reloadAfter: Bool = true) {
         let recipient = to.trimmingCharacters(in: .whitespaces)
         for raw in "\(to),\(cc),\(bcc)".split(separator: ",") { ContactBook.shared.rememberRaw(String(raw)) }
         ContactBook.shared.save()
@@ -1051,7 +1052,7 @@ let nc = UNUserNotificationCenter.current()
             self.pendingSend = nil; self.pendingSendThreadId = nil
             do {
                 try await self.source.send(msg)
-                if isReal { self.toast = Toast(text: "sent to \(recipient)", undoable: false); if isReply { self.reload() } }
+                if isReal { self.toast = Toast(text: "sent to \(recipient)", undoable: false); if isReply && reloadAfter { self.reload() } }
                 else { self.toast = Toast(text: "message sent", undoable: false) }
             } catch { self.toast = Toast(text: "send failed: \(error)", undoable: false) }
         }

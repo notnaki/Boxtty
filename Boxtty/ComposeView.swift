@@ -133,7 +133,7 @@ struct ComposeView: View {
                     Button {
                         state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                    inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
-                                   threadGmailId: gid, from: from, attachments: attachments)
+                                   threadGmailId: gid, from: from, attachments: attachments, reloadAfter: false)  // don't let the reply-reload race the archive
                         state.archiveByGmailId(gid)
                         dismiss()
                     } label: {
