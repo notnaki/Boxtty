@@ -231,22 +231,21 @@ func humanSize(_ bytes: Int) -> String {
     return "\(bytes) B"
 }
 
+// DateFormatter() init is expensive; shortTime runs per row per render, so reuse one per format.
+// ponytail: main-thread-only cache (called from SwiftUI bodies), add a lock if ever used off-main.
+private var _fmtCache = [String: DateFormatter]()
+private func fmt(_ format: String, _ date: Date) -> String {
+    let f = _fmtCache[format] ?? { let f = DateFormatter(); f.dateFormat = format; _fmtCache[format] = f; return f }()
+    return f.string(from: date)
+}
 func shortTime(_ date: Date, now: Date = Date()) -> String {
     let cal = Calendar.current
     let secs = now.timeIntervalSince(date)
     if secs >= 0 && secs < 60 { return "now" }
     if secs >= 60 && secs < 3600 { return "\(Int(secs / 60))m" }
-    let f = DateFormatter()
-    if cal.isDateInToday(date) {
-        f.dateFormat = "h:mm a"
-    } else if cal.isDateInYesterday(date) {
-        return "Yesterday"
-    } else if cal.isDate(date, equalTo: now, toGranularity: .weekOfYear) {
-        f.dateFormat = "EEE"                 // within this week ⇒ weekday name
-    } else if cal.isDate(date, equalTo: now, toGranularity: .year) {
-        f.dateFormat = "MMM d"
-    } else {
-        f.dateFormat = "MMM d, yyyy"
-    }
-    return f.string(from: date)
+    if cal.isDateInToday(date) { return fmt("h:mm a", date) }
+    if cal.isDateInYesterday(date) { return "Yesterday" }
+    if cal.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return fmt("EEE", date) }   // this week ⇒ weekday
+    if cal.isDate(date, equalTo: now, toGranularity: .year) { return fmt("MMM d", date) }
+    return fmt("MMM d, yyyy", date)
 }
