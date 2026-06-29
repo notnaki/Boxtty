@@ -921,7 +921,10 @@ let nc = UNUserNotificationCenter.current()
         }
         guard let snap = undoSnapshot else { toast = nil; return }
         let curById = Dictionary(threads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        func inboxUnreadCount(_ ts: [MailThread]) -> Int { ts.filter { Folder.inbox.contains($0) && $0.unread }.count }
+        let curUnread = inboxUnreadCount(threads)
         threads = snap
+        adjustInboxUnread(inboxUnreadCount(threads) - curUnread)   // restore the count the undone op had changed
         undoSnapshot = nil
         if isConnected {
             // ponytail: re-sync the reverted threads to the server by diffing snapshot vs current.

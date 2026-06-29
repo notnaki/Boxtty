@@ -96,6 +96,8 @@ enum SelfCheck {
         unreadIds.forEach { u.toggleSelect($0) }
         u.readSelected()
         check(u.serverInboxUnread == 10 - unreadIds.count, "bulk read decrements the inbox-unread count")
+        u.undo()
+        check(u.serverInboxUnread == 10, "undo restores the inbox-unread count")
 
         if let data = try? JSONEncoder().encode(m.threads),
            let decoded = try? JSONDecoder().decode([MailThread].self, from: data) {
