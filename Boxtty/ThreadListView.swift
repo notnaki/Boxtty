@@ -199,6 +199,24 @@ private struct ThreadRow: View {
     private var isCursor: Bool { state.cursorId == thread.id }
     private var isSelected: Bool { state.selectedIds.contains(thread.id) }
 
+    /// Render `s` highlighting case-insensitive matches of the active free-text search.
+    /// Falls back to a plain `Text` when there is no locally-filterable search term, so
+    /// non-search rows behave exactly as before (only a background tint is added on matches —
+    /// font/foreground/layout are untouched and inherited from the call site's modifiers).
+    private func searchText(_ s: String) -> Text {
+        let term = AppState.parseSearch(state.search).text
+        guard !term.isEmpty else { return Text(s) }
+        var attr = AttributedString(s)
+        for word in term.split(separator: " ") where !word.isEmpty {
+            var start = attr.startIndex
+            while let r = attr[start...].range(of: word, options: [.caseInsensitive]) {
+                attr[r].backgroundColor = config.accent.opacity(0.30)
+                start = r.upperBound
+            }
+        }
+        return Text(attr)
+    }
+
     var body: some View {
         Button { state.open(thread.id) } label: {
             HStack(alignment: .top, spacing: 10) {
@@ -220,7 +238,7 @@ private struct ThreadRow: View {
                 Avatar(name: thread.sender, size: 20).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(thread.sender).font(Theme.mono(12.5, thread.unread ? .semibold : .regular))
+                        searchText(thread.sender).font(Theme.mono(12.5, thread.unread ? .semibold : .regular))
                             .foregroundStyle(thread.unread ? Theme.text : Theme.body).lineLimit(1)
                         Spacer(minLength: 6)
                         if thread.starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(config.accent) }
@@ -234,7 +252,7 @@ private struct ThreadRow: View {
                         }
                     }
                     HStack(spacing: 6) {
-                        Text(thread.subject).font(Theme.mono(12.5))
+                        searchText(thread.subject).font(Theme.mono(12.5))
                             .foregroundStyle(thread.unread ? Theme.text : Theme.muted).lineLimit(1)
                         ForEach(thread.labels.compactMap { state.labels(for: thread.accountId)[$0] }.prefix(2), id: \.self) { name in
                             Text(name).font(Theme.mono(9)).foregroundStyle(config.accent).lineLimit(1)
@@ -247,7 +265,7 @@ private struct ThreadRow: View {
                                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.lineSoft, lineWidth: 1))
                         }
                     }
-                    Text(thread.snippet).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1)
+                    searchText(thread.snippet).font(Theme.mono(11.5)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
             }
             .overlay(alignment: .trailing) {
