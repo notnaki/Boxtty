@@ -64,4 +64,21 @@ final class ContactBook {
         }
         return ("", t)
     }
+
+    /// Basic sanity check for a bare address: one @, non-empty local part, a dotted domain. Not RFC-complete,
+    /// just enough to catch typos ("foo@gmail", "a b@x.com") before a silent bounce.
+    static func isEmail(_ e: String) -> Bool {
+        guard e.filter({ $0 == "@" }).count == 1, !e.contains(" "),
+              let at = e.firstIndex(of: "@"), at != e.startIndex else { return false }
+        let domain = e[e.index(after: at)...]
+        guard let dot = domain.lastIndex(of: ".") else { return false }
+        return dot != domain.startIndex && dot != domain.index(before: domain.endIndex)
+    }
+
+    /// True if every comma-separated recipient in `field` looks valid. An empty field is valid (cc/bcc optional).
+    static func recipientsValid(_ field: String) -> Bool {
+        field.components(separatedBy: ",")
+            .map { parse($0).email }.filter { !$0.isEmpty }
+            .allSatisfy(isEmail)
+    }
 }

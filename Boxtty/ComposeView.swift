@@ -24,6 +24,11 @@ struct ComposeView: View {
     @FocusState private var bodyFocused: Bool
 
     private var snippets: [String] { config.composeSnippets }
+    // need a recipient, and every typed address (to/cc/bcc) must look valid — catches typos before a silent bounce
+    private var canSend: Bool {
+        !to.trimmingCharacters(in: .whitespaces).isEmpty
+            && [to, cc, bcc].allSatisfy(ContactBook.recipientsValid)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,7 +121,10 @@ struct ComposeView: View {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
-                .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!canSend)
+                if !to.trimmingCharacters(in: .whitespaces).isEmpty && !canSend {
+                    Text("check the address").font(Theme.mono(10.5)).foregroundStyle(.red.opacity(0.8))
+                }
                 Button { showSchedulePicker = true } label: {
                     Image(systemName: "clock").font(.system(size: 14)).foregroundStyle(Theme.muted).frame(width: 30, height: 30).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Send later")

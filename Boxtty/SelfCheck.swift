@@ -240,6 +240,16 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        // ── recipient validation ──
+        check(ContactBook.isEmail("a@b.com"), "email: plain valid")
+        check(ContactBook.isEmail("a.b+x@sub.co.uk"), "email: dotted/plus/subdomain valid")
+        check(!ContactBook.isEmail("foo@gmail"), "email: missing TLD invalid")
+        check(!ContactBook.isEmail("a b@x.com"), "email: space invalid")
+        check(!ContactBook.isEmail("a@@x.com"), "email: double-@ invalid")
+        check(ContactBook.recipientsValid(""), "recipients: empty field is valid")
+        check(ContactBook.recipientsValid("Ada <a@b.com>, c@d.io"), "recipients: list of named + bare valid")
+        check(!ContactBook.recipientsValid("a@b.com, nope"), "recipients: one bad address fails the list")
+
         // ── List-Unsubscribe parsing ──
         check(MessageBlock.unsubURL("<https://h/u>, <mailto:u@h>")?.scheme == "https", "unsub: https preferred over mailto")
         check(MessageBlock.unsubURL("<mailto:u@h?subject=stop>")?.scheme == "mailto", "unsub: mailto-only parses")
