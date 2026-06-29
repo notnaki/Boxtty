@@ -127,7 +127,8 @@ struct ThreadDetailView: View {
     static func gmailWebURL(messageId: String, email: String) -> URL? {
         let clean = messageId.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
         guard !clean.isEmpty else { return nil }
-        let user = email.isEmpty ? "0" : email   // /u/<email> picks the right signed-in account; 0 = first
+        // /u/<email> picks the right signed-in account; 0 = first. Encode defensively (normal emails are unchanged).
+        let user = email.isEmpty ? "0" : (email.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? email)
         let q = "rfc822msgid:\(clean)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? clean
         return URL(string: "https://mail.google.com/mail/u/\(user)/#search/\(q)")
     }
