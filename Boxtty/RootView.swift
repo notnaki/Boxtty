@@ -43,6 +43,7 @@ struct RootView: View {
             case "a": state.selectAllVisible(); return .handled
             case "r": state.reload();           return .handled
             case "f": state.focusSearchTick += 1; return .handled
+            case "b": withAnimation(.easeOut(duration: 0.18)) { state.sidebarCollapsed.toggle() }; return .handled  // ⌘B, advertised by the toolbar button
             default:
                 if let n = Int(p.characters), n >= 0 {   // ⌘0 ⇒ all inboxes, ⌘1…⌘9 ⇒ account N
                     let scopes = state.orderedScopes
