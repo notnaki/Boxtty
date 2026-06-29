@@ -59,6 +59,11 @@ final class AppState: ObservableObject {
     @Published var paletteOpen = false
     @Published var connectOpen = false
     @Published var settingsOpen = false
+    // any modal sheet up ⇒ the list's single-key shortcuts must not fire behind it
+    var anyModalOpen: Bool {
+        composeOpen || paletteOpen || connectOpen || settingsOpen || scheduledOpen
+            || snoozePickerOpen || newLabelOpen || helpOpen || filtersOpen || aiOpen
+    }
     @Published var sidebarCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed") {
         didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: "sidebarCollapsed") }
     }

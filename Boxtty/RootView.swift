@@ -10,7 +10,7 @@ struct RootView: View {
     private var reading: Bool { !state.panes.isEmpty }   // a mail is open
 
     private func handleKey(_ p: KeyPress) -> KeyPress.Result {
-        if state.editing { return .ignored }   // typing in search/compose — let the field have the keys
+        if state.editing || state.anyModalOpen { return .ignored }   // typing in search, or a sheet is up — don't fire list shortcuts behind it
         if pendingG {
             pendingG = false
             switch p.characters {
