@@ -894,21 +894,20 @@ let nc = UNUserNotificationCenter.current()
 
     // ── snooze ────────────────────────────────────────────────────────────
     private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date() }
-    func snooze(_ id: Int) {
+    func snooze(_ id: Int) { snooze(id, until: tomorrow, toast: "snoozed until tomorrow") }
+    func snooze(_ id: Int, until: Date) { snooze(id, until: until, toast: "snoozed") }
+    private func snooze(_ id: Int, until: Date, toast text: String) {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
-        threads[i].snoozedUntil = tomorrow
-        toast = Toast(text: "snoozed until tomorrow", undoable: true)
-    }
-    func snooze(_ id: Int, until: Date) {
-        guard let i = index(id) else { return }
-        snapshot(); advanceSelectionAwayFrom(id)
+        let wasInboxUnread = Folder.inbox.contains(threads[i]) && threads[i].unread
         threads[i].snoozedUntil = until
-        toast = Toast(text: "snoozed", undoable: true)
+        if wasInboxUnread { adjustInboxUnread(-1) }   // left the inbox ⇒ drop from unread count + dock
+        toast = Toast(text: text, undoable: true)
     }
     func unsnooze(_ id: Int) {
         guard let i = index(id) else { return }
         threads[i].snoozedUntil = nil
+        if Folder.inbox.contains(threads[i]) && threads[i].unread { adjustInboxUnread(+1) }   // back in inbox
         toast = Toast(text: "back in inbox", undoable: false)
     }
     func snoozeSelected() { bulk({ $0.snoozedUntil = self.tomorrow }, "snoozed") }
