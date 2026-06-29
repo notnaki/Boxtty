@@ -250,6 +250,12 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        // reply/forward send from the thread's own account (not a hardcoded first account)
+        let rp = AppState(persisted: false); rp.go(.inbox)
+        let rpThread = rp.visibleThreads.first!
+        rp.reply(rpThread)
+        check(rp.composeSeed.fromEmail == rp.accountEmail(rpThread.accountId), "reply: from = the thread's account")
+
         // ── recipient validation ──
         check(ContactBook.isEmail("a@b.com"), "email: plain valid")
         check(ContactBook.isEmail("a.b+x@sub.co.uk"), "email: dotted/plus/subdomain valid")

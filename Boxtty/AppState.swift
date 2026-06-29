@@ -951,6 +951,7 @@ let nc = UNUserNotificationCenter.current()
     struct ComposeSeed: Equatable {
         var to = ""; var cc = ""; var bcc = ""; var subject = ""; var body = ""
         var inReplyTo: String? = nil; var references: String? = nil; var threadGmailId: String? = nil
+        var fromEmail: String? = nil   // reply/forward send from the thread's own account, not the first account
         var attachments: [OutgoingAttachment] = []
     }
     @Published var composeSeed = ComposeSeed()
@@ -973,13 +974,14 @@ let nc = UNUserNotificationCenter.current()
         let parentId = latest?.rfcMessageId ?? t.lastMessageId
         let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
         composeSeed = ComposeSeed(to: toAddr, subject: prefixed(t.subject, "re:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t),
-                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)  // sig+quote
+                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId,
+                                  fromEmail: accountEmail(t.accountId))  // sig+quote, send from the thread's account
         composeOpen = true
     }
     func replyAll(_ t: MailThread) {
         composeGen += 1
         let latest = bodies[t.id]?.last
-        let me = (accounts.first?.email ?? "").lowercased()
+        let me = (accountEmail(t.accountId) ?? accounts.first?.email ?? "").lowercased()   // this thread's account, so reply-all drops the right "self"
         let toAddr = latest?.replyTo ?? latest?.fromEmail ?? t.fromEmail ?? t.sender
         let parentId = latest?.rfcMessageId ?? t.lastMessageId
         let refs = [latest?.references ?? t.references, parentId].compactMap { $0?.nilIfEmpty }.joined(separator: " ")
@@ -987,13 +989,15 @@ let nc = UNUserNotificationCenter.current()
             .filter { !$0.isEmpty && $0.lowercased() != me && $0.lowercased() != toAddr.lowercased() }
         let cc = Array(Set(others)).sorted().joined(separator: ", ")
         composeSeed = ComposeSeed(to: toAddr, cc: cc, subject: prefixed(t.subject, "re:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t),
-                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId)
+                                  inReplyTo: parentId, references: refs.isEmpty ? nil : refs, threadGmailId: t.gmailId,
+                                  fromEmail: accountEmail(t.accountId))
         composeOpen = true
     }
     func forward(_ t: MailThread) {
         composeGen += 1; let gen = composeGen
         let latest = bodies[t.id]?.last
-        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t))
+        composeSeed = ComposeSeed(to: "", subject: prefixed(t.subject, "fwd:"), body: composePrefix(for: accountEmail(t.accountId)) + quote(t),
+                                  fromEmail: accountEmail(t.accountId))
         composeOpen = true
         if let m = latest, let mid = m.gmailMessageId, !m.attachments.isEmpty {
             Task { [weak self] in

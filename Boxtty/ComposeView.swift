@@ -177,7 +177,7 @@ struct ComposeView: View {
             guard !loaded else { return }
             to = state.composeSeed.to; cc = state.composeSeed.cc; bcc = state.composeSeed.bcc
             subject = state.composeSeed.subject; messageBody = state.composeSeed.body
-            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.accounts.first?.email ?? ""; initialBody = messageBody; attachments = state.composeSeed.attachments; loaded = true
+            showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.composeSeed.fromEmail ?? state.accounts.first?.email ?? ""; initialBody = messageBody; attachments = state.composeSeed.attachments; loaded = true
             if !to.isEmpty { bodyFocused = true }
         }
     }
