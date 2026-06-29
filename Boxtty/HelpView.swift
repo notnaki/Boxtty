@@ -7,13 +7,16 @@ struct HelpView: View {
     private var rows: [(String, String)] {
         var r: [(String, String)] = Config.keyActions.map { (config.keymap[$0.0] ?? "", $0.1) }
         r += [
+            ("↑ / ↓", "move up / down"), ("⏎", "open"), ("⎋", "back / clear selection"),
             ("⌥← / ⌥→", "switch account"), ("g then i/s/e/d/a/z/t", "go to folder"),
             ("/", "search"), ("⌘K", "command palette"), ("⌘A", "select all"), ("⌘R", "refresh"),
-            ("⌘N", "compose"), ("⌘B", "toggle sidebar"), ("⌘0", "all inboxes"),
-            ("⌫", "trash"), ("⇧⌘D", "density"), ("⌘Z", "undo"), ("swipe ⟷", "switch account"),
+            ("⌘N", "new message"), ("⌘B", "toggle sidebar"), ("⌘0", "all inboxes"),
+            ("⌫", "trash"), ("⇧⌘D", "density"), ("⌘Z", "undo"), ("⌘,", "settings"),
+            ("swipe ⟷", "switch account"),
             ("⌘1–9", "jump to account"), ("⌘F", "search"), ("gg / G", "top / bottom"),
             ("Tab / ⇧Tab", "cycle panes"), ("⌘D", "split pane"), ("⌘[ / ⌘]", "back / next pane"),
-            ("⌘⇧A", "attach (compose)"), ("?", "this help"),
+            ("⇧⌘W", "close pane"), ("⌘⇧A", "attach (compose)"), ("⌘⏎", "send (compose)"),
+            ("?", "this help"),
         ]
         return r
     }
