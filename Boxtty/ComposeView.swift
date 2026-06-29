@@ -24,6 +24,13 @@ struct ComposeView: View {
     @FocusState private var bodyFocused: Bool
 
     private var snippets: [String] { config.composeSnippets }
+    private func attach(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        attachments.append(OutgoingAttachment(filename: url.lastPathComponent, mimeType: mime, data: data))
+    }
     // need a recipient, and every typed address (to/cc/bcc) must look valid — catches typos before a silent bounce
     private var canSend: Bool {
         !to.trimmingCharacters(in: .whitespaces).isEmpty
@@ -161,14 +168,10 @@ struct ComposeView: View {
             for a in state.composeSeed.attachments where !attachments.contains(a) { attachments.append(a) }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            guard let urls = try? result.get() else { return }
-            for url in urls {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { continue }
-                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                attachments.append(OutgoingAttachment(filename: url.lastPathComponent, mimeType: mime, data: data))
-            }
+            (try? result.get())?.forEach(attach)
+        }
+        .dropDestination(for: URL.self) { urls, _ in   // drag files from Finder onto the compose window
+            urls.forEach(attach); return !urls.isEmpty
         }
         .onAppear {
             guard !loaded else { return }
