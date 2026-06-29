@@ -271,6 +271,18 @@ private struct ThreadRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Open") { state.open(thread.id) }
+            Button(thread.unread ? "Mark read" : "Mark unread") { state.toggleRead(thread.id) }
+            Button(thread.starred ? "Unstar" : "Star") { state.toggleStar(thread.id) }
+            Divider()
+            Button("Archive") { state.archive(thread.id) }
+            if state.folder == .snoozed { Button("Wake now") { state.unsnooze(thread.id) } }
+            else { Button("Snooze until tomorrow") { state.snooze(thread.id) } }
+            Button("Mark as spam") { state.markSpam(thread.id) }
+            Divider()
+            Button("Move to trash", role: .destructive) { state.trash(thread.id) }
+        }
     }
     private func rowAction(_ icon: String, _ help: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
