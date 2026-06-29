@@ -351,6 +351,21 @@ final class AppState: ObservableObject {
             }
         }
     }
+    func oneClickUnsubscribe(_ url: URL) {   // RFC 8058: POST List-Unsubscribe=One-Click, no browser round-trip
+        Task { @MainActor [weak self] in
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            req.httpBody = "List-Unsubscribe=One-Click".data(using: .utf8)
+            do {
+                let (_, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                self?.toast = Toast(text: (200..<300).contains(code) ? "unsubscribed" : "unsubscribe failed (\(code))", undoable: false)
+            } catch {
+                self?.toast = Toast(text: "unsubscribe failed", undoable: false)
+            }
+        }
+    }
     private func notifyArrivals(_ merged: [MailThread]) {
         defer { if isConnected { notifiedBaseline = true } }
         guard isConnected, notifiedBaseline else { return }

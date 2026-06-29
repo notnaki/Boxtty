@@ -196,7 +196,9 @@ private struct MessageBlock: View {
                 }
                 if let lu = message.listUnsubscribe, let url = Self.unsubURL(lu) {
                     Button {
-                        if url.scheme == "mailto" {
+                        if message.listUnsubscribeOneClick, url.scheme?.hasPrefix("http") == true {
+                            state.oneClickUnsubscribe(url)   // RFC 8058 one-click, no browser
+                        } else if url.scheme == "mailto" {
                             let addr = url.absoluteString.replacingOccurrences(of: "mailto:", with: "").components(separatedBy: "?").first ?? ""
                             state.composeNew(to: addr, subject: "Unsubscribe", body: "Please unsubscribe me from this list.")
                         } else { NSWorkspace.shared.open(url) }

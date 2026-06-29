@@ -243,7 +243,8 @@ struct GmailSource: MailSource {
                 attachments: Self.attachments(m.payload),
                 gmailMessageId: m.id,
 allRecipients: Self.addresses(header("to")) + Self.addresses(header("cc")),
-                listUnsubscribe: header("list-unsubscribe").nilIfEmpty)
+                listUnsubscribe: header("list-unsubscribe").nilIfEmpty,
+                listUnsubscribeOneClick: header("list-unsubscribe-post").localizedCaseInsensitiveContains("one-click"))
         }
     }
 

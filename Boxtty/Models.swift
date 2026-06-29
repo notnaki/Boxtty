@@ -90,6 +90,7 @@ struct Message: Identifiable, Hashable {
     var gmailMessageId: String? = nil   // Gmail message id, for downloading attachments
     var allRecipients: [String] = []  // raw To+Cc address strings, for reply-all
     var listUnsubscribe: String? = nil   // List-Unsubscribe header (https/mailto)
+    var listUnsubscribeOneClick: Bool = false   // List-Unsubscribe-Post: One-Click (RFC 8058)
 }
 
 enum MailboxScope: Hashable {
