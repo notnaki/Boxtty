@@ -1118,7 +1118,7 @@ let nc = UNUserNotificationCenter.current()
             let neighbour = list.indices.contains(cur + 1) ? list[cur + 1] : (cur > 0 ? list[cur - 1] : nil)
             cursorId = neighbour?.id
             if let pi = panes.firstIndex(of: id) {
-                if let n = neighbour?.id, !panes.contains(n) { panes[pi] = n }
+                if let n = neighbour?.id, !panes.contains(n) { panes[pi] = n; markReadAndLoad(n) }  // archive-and-next: load + mark the now-open thread read, like open()
                 else { panes.remove(at: pi); focusedPane = min(focusedPane, max(0, panes.count - 1)) }
             }
         } else if let pi = panes.firstIndex(of: id) {
