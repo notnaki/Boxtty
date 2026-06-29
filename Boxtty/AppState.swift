@@ -411,14 +411,18 @@ final class AppState: ObservableObject {
             for _ in 0..<8 {
                 let older = (try? await source.loadOlder(query: q, beforeEpoch: Int(cursor.timeIntervalSince1970), max: 50)) ?? []
                 if older.isEmpty { exhausted.insert(q); break }
-                cursor = older.map(\.date).min() ?? cursor   // walk back in time even past already-cached windows
-                pageCursor[q] = cursor
                 let known = Set(threads.compactMap(\.gmailId))
                 let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
                 if !fresh.isEmpty {
                     fresh.compactMap(\.gmailId).forEach { pagedGids.insert($0) }
                     threads.append(contentsOf: fresh)
                 }
+                // advance the cursor strictly backward; if it can't (server returned nothing older), stop rather
+                // than spin the loop re-fetching the same window. Mirrors cacheAllMail's guard.
+                let oldest = older.map(\.date).min() ?? cursor
+                if oldest >= cursor { exhausted.insert(q); break }
+                cursor = oldest.addingTimeInterval(-1)
+                pageCursor[q] = cursor
                 if visibleThreads.count - startVisible >= 30 { break }   // enough to make the list scrollable
             }
         }
