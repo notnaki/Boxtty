@@ -85,6 +85,7 @@ struct RootView: View {
         case "replyAll": target { state.replyAll($0) }
         case "forward": target { state.forward($0) }
         case "spam": if let id = state.actionTargetId { state.markSpam(id) }
+        case "nextUnread": state.nextUnread()
         default: break
         }
     }
