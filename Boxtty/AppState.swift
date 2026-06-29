@@ -244,6 +244,7 @@ final class AppState: ObservableObject {
     @Published var caching = false   // background full-inbox cache in progress
     @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
     private var exhausted = Set<String>()     // gmail queries (folder ± category) with no more older pages on the server
+    private var pageCursor = [String: Date]()  // per-query contiguous frontier: how far back we've paged WITHOUT gaps
     private var pagedGids = Set<String>()     // threads paged-in beyond the fetched windows (archive / older) — preserve across reloads
     /// Inbox unread: server label stats when connected, else a count of loaded threads.
     var inboxUnread: Int {
@@ -257,7 +258,7 @@ final class AppState: ObservableObject {
     private func adjustInboxUnread(_ delta: Int) {
         if let u = serverInboxUnread { serverInboxUnread = max(0, u + delta) }
     }
-    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; exhausted.removeAll(); serverInboxUnread = nil; pagedGids.removeAll(); notifiedBaseline = false; reload() }
+    func useSource(_ s: MailSource) { source = s; bodies.removeAll(); lastHistoryId = nil; exhausted.removeAll(); pageCursor.removeAll(); serverInboxUnread = nil; pagedGids.removeAll(); notifiedBaseline = false; reload() }
     private func clearExpiredSnoozes() {
         let now = Date()
         for i in threads.indices { if let s = threads[i].snoozedUntil, s <= now { threads[i].snoozedUntil = nil } }
@@ -323,7 +324,7 @@ final class AppState: ObservableObject {
             for t in merged { if let e = t.fromEmail { ContactBook.shared.remember(name: t.sender, email: e) } }
             ContactBook.shared.save()
             threads = merged
-            exhausted.removeAll()   // fresh full load — older pages may exist again
+            exhausted.removeAll(); pageCursor.removeAll()   // fresh full load — older pages may exist again
             if isConnected {
                 lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
                 serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
@@ -401,11 +402,16 @@ final class AppState: ObservableObject {
             // Loop until the viewport is filled. The bottom sentinel's onAppear fires only ONCE while the
             // list is too short to scroll, so a single page would leave it stuck looking empty.
             let startVisible = visibleThreads.count
-            var cursor = visibleThreads.last?.date ?? Date()
+            // Seed the cursor from NOW (not the oldest loaded thread): the initial grab-bag (top-N inbox +
+            // category seeds + stray paged mail) is non-contiguous, so paging from its oldest would skip a
+            // gap and lose mail. Paging from now walks straight back with no holes; dedup makes the one
+            // already-loaded recent window free.
+            var cursor = pageCursor[q] ?? Date()
             for _ in 0..<8 {
                 let older = (try? await source.loadOlder(query: q, beforeEpoch: Int(cursor.timeIntervalSince1970), max: 50)) ?? []
                 if older.isEmpty { exhausted.insert(q); break }
                 cursor = older.map(\.date).min() ?? cursor   // walk back in time even past already-cached windows
+                pageCursor[q] = cursor
                 let known = Set(threads.compactMap(\.gmailId))
                 let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
                 if !fresh.isEmpty {
