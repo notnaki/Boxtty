@@ -130,7 +130,8 @@ enum AIService {
     static func openAICompatible(system: String, prompt: String, key: String, model: String,
                                  base: String, auth: Bool, ollama: Bool = false) async throws -> String {
         let path = ollama ? "/api/chat" : "/v1/chat/completions"
-        var req = URLRequest(url: URL(string: base + path)!)
+        guard let url = URL(string: base + path) else { throw err("invalid base URL") }
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if auth { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
@@ -148,9 +149,11 @@ enum AIService {
     // ── Gemini ────────────────────────────────────────────────────────────
     static func gemini(system: String, prompt: String, key: String, model: String) async throws -> String {
         guard !key.isEmpty else { throw err("add a Gemini API key") }
-        var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(key)")!)
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else { throw err("invalid Gemini model") }
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")   // key in a header, not the URL (URLs get logged/cached)
         let body: [String: Any] = [
             "system_instruction": ["parts": [["text": system]]],
             "contents": [["parts": [["text": prompt]]]],

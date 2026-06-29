@@ -111,7 +111,9 @@ enum GmailAuth {
         // pick up account A's leftover legacy token.
         let stored = OAuthTokens.load(email) ?? (accounts.isEmpty ? OAuthTokens.loadLegacy() : nil)
         guard var t = stored else { throw AuthError.token("not connected") }
-        if (t.isExpired || forceRefresh), let rt = t.refreshToken, let creds = GoogleCreds.load() {
+        if t.isExpired || forceRefresh {
+            // must refresh, but can't ⇒ surface it instead of handing back a dead token that 401s every call
+            guard let rt = t.refreshToken, let creds = GoogleCreds.load() else { throw AuthError.token("session expired — reconnect the account") }
             t = try await refresh(rt, creds); t.save(email)
         }
         return t.accessToken

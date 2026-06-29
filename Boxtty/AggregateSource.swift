@@ -102,7 +102,8 @@ final class AggregateSource: MailSource, @unchecked Sendable {
             if let h = map[id] {
                 let r: (changed: Bool, newHistoryId: String?) = (try? await s.changesSince(h)) ?? (true, nil)
                 if r.changed { changed = true }
-                parts.append("\(id)=\(r.newHistoryId ?? h)")
+                if let nh = r.newHistoryId { parts.append("\(id)=\(nh)") }
+                else if let fresh = try? await s.currentHistoryId() { parts.append("\(id)=\(fresh)") }  // cursor expired ⇒ re-baseline so we don't full-reload every poll
             } else {                                  // a newly-added account ⇒ force a full sync
                 changed = true
                 if let nh = try? await s.currentHistoryId() { parts.append("\(id)=\(nh)") }

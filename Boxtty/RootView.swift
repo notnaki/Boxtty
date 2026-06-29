@@ -44,7 +44,7 @@ struct RootView: View {
             case "r": state.reload();           return .handled
             case "f": state.focusSearchTick += 1; return .handled
             default:
-                if let n = Int(p.characters), n >= 1 {   // ⌘1…⌘9 ⇒ jump to account N
+                if let n = Int(p.characters), n >= 0 {   // ⌘0 ⇒ all inboxes, ⌘1…⌘9 ⇒ account N
                     let scopes = state.orderedScopes
                     if n < scopes.count { state.go(scope: scopes[n]); return .handled }
                 }

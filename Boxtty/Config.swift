@@ -210,11 +210,15 @@ final class Config: ObservableObject {
             }
             guard let eq = line.firstIndex(of: "=") else { continue }
             let key = line[..<eq].trimmingCharacters(in: .whitespaces)
-            var val = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if let hash = val.firstIndex(of: "#"), !val.hasPrefix("\"") {
-                val = val[..<hash].trimmingCharacters(in: .whitespaces)
+            let rawVal = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            let val: String
+            if rawVal.hasPrefix("\""), let close = rawVal.dropFirst().firstIndex(of: "\"") {
+                val = String(rawVal[rawVal.index(after: rawVal.startIndex)..<close])   // quoted ⇒ content between quotes, ignore any trailing # comment
+            } else if let hash = rawVal.firstIndex(of: "#") {
+                val = rawVal[..<hash].trimmingCharacters(in: .whitespaces)               // unquoted ⇒ strip inline comment
+            } else {
+                val = rawVal
             }
-            val = val.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
             out[(section.isEmpty ? key : "\(section).\(key)")] = val
         }
         return out
