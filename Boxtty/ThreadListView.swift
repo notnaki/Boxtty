@@ -278,7 +278,15 @@ private struct ThreadRow: View {
             Divider()
             Button("Archive") { state.archive(thread.id) }
             if state.folder == .snoozed { Button("Wake now") { state.unsnooze(thread.id) } }
-            else { Button("Snooze until tomorrow") { state.snooze(thread.id) } }
+            else {
+                Menu("Snooze") {
+                    ForEach(SnoozePreset.allCases) { p in
+                        Button { state.snooze(thread.id, until: p.date()) } label: { Label(p.label, systemImage: p.icon) }
+                    }
+                    Divider()
+                    Button { state.snoozePickerFor = thread.id; state.snoozePickerOpen = true } label: { Label("pick date & time…", systemImage: "calendar") }
+                }
+            }
             Button("Mark as spam") { state.markSpam(thread.id) }
             Divider()
             Button("Move to trash", role: .destructive) { state.trash(thread.id) }
