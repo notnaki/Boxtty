@@ -54,11 +54,12 @@ final class Config: ObservableObject {
         ("next", "next message"), ("prev", "previous message"), ("open", "open"), ("back", "back to list"),
         ("select", "select"), ("archive", "archive"), ("star", "star"), ("read", "toggle read"),
         ("snooze", "snooze"), ("compose", "compose"), ("reply", "reply"), ("replyAll", "reply all"),
-        ("forward", "forward"), ("spam", "mark spam"),
+        ("forward", "forward"), ("spam", "mark spam"), ("nextUnread", "next unread"),
     ]
     static let defaultKeymap: [String: String] = [
         "next": "j", "prev": "k", "open": "l", "back": "h", "select": "x", "archive": "e", "star": "s",
         "read": "u", "snooze": "z", "compose": "c", "reply": "r", "replyAll": "a", "forward": "f", "spam": "!",
+        "nextUnread": "n",
     ]
     @Published var keymap: [String: String] = Config.defaultKeymap
     func actionForKey(_ key: String) -> String? { key.isEmpty ? nil : keymap.first { $0.value == key }?.key }

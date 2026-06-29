@@ -250,6 +250,12 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        // a modal sheet up ⇒ list shortcuts must be suppressed
+        let mm = AppState(persisted: false)
+        check(!mm.anyModalOpen, "no modal ⇒ shortcuts live")
+        mm.composeOpen = true
+        check(mm.anyModalOpen, "compose open ⇒ shortcuts suppressed")
+
         // reply/forward send from the thread's own account (not a hardcoded first account)
         let rp = AppState(persisted: false); rp.go(.inbox)
         let rpThread = rp.visibleThreads.first!
