@@ -243,7 +243,7 @@ final class AppState: ObservableObject {
     @Published var loadingMore = false
     @Published var caching = false   // background full-inbox cache in progress
     @Published var serverInboxUnread: Int?    // authoritative inbox unread from Gmail label stats
-    private var exhausted = Set<Folder>()     // folders with no more older pages on the server
+    private var exhausted = Set<String>()     // gmail queries (folder ± category) with no more older pages on the server
     private var pagedGids = Set<String>()     // threads paged-in beyond the fetched windows (archive / older) — preserve across reloads
     /// Inbox unread: server label stats when connected, else a count of loaded threads.
     var inboxUnread: Int {
@@ -391,17 +391,29 @@ final class AppState: ObservableObject {
     }
     func loadMore() {
         guard search.isEmpty else { return }   // don't page the inbox underneath an active search
-        guard isConnected, !loadingMore, !exhausted.contains(folder), let q = folder.gmailQuery else { return }
-        let oldest = visibleThreads.last?.date ?? Date()
+        guard isConnected, !loadingMore, let base = folder.gmailQuery else { return }
+        // page the active inbox tab (Primary/Social/…) so its older mail loads, not just All
+        let q = (folder == .inbox && inboxCategory != .all) ? "\(base) \(inboxCategory.gmailQuery)" : base
+        guard !exhausted.contains(q) else { return }
         loadingMore = true
         Task {
             defer { loadingMore = false }
-            let older = (try? await source.loadOlder(query: q, beforeEpoch: Int(oldest.timeIntervalSince1970), max: 50)) ?? []
-            let known = Set(threads.compactMap(\.gmailId))
-            let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
-            if fresh.isEmpty { exhausted.insert(folder); return }
-            fresh.compactMap(\.gmailId).forEach { pagedGids.insert($0) }
-            threads.append(contentsOf: fresh)
+            // Loop until the viewport is filled. The bottom sentinel's onAppear fires only ONCE while the
+            // list is too short to scroll, so a single page would leave it stuck looking empty.
+            let startVisible = visibleThreads.count
+            var cursor = visibleThreads.last?.date ?? Date()
+            for _ in 0..<8 {
+                let older = (try? await source.loadOlder(query: q, beforeEpoch: Int(cursor.timeIntervalSince1970), max: 50)) ?? []
+                if older.isEmpty { exhausted.insert(q); break }
+                cursor = older.map(\.date).min() ?? cursor   // walk back in time even past already-cached windows
+                let known = Set(threads.compactMap(\.gmailId))
+                let fresh = older.filter { t in t.gmailId.map { !known.contains($0) } ?? true }
+                if !fresh.isEmpty {
+                    fresh.compactMap(\.gmailId).forEach { pagedGids.insert($0) }
+                    threads.append(contentsOf: fresh)
+                }
+                if visibleThreads.count - startVisible >= 30 { break }   // enough to make the list scrollable
+            }
         }
     }
 

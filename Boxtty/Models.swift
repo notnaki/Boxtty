@@ -165,6 +165,7 @@ enum InboxCategory: String, CaseIterable, Identifiable {
         default: return triage == rawValue
         }
     }
+    var gmailQuery: String { self == .all ? "" : "category:\(rawValue)" }   // paging the tab fetches that tab's older mail
 }
 
 enum SnoozePreset: String, CaseIterable, Identifiable {
