@@ -1071,6 +1071,9 @@ let nc = UNUserNotificationCenter.current()
     var orderedScopes: [MailboxScope] { [.allInboxes] + accounts.map { .account($0.id) } }
     /// Switch to the next/previous account scope (wraps). `dir`: +1 next, -1 prev.
     func cycleScope(_ dir: Int) {
+        // With a single account, "all inboxes" and that account show the same mail — cycling between them
+        // just flips the header label and looks like a bug. Only cycle when there are 2+ real accounts.
+        guard accounts.count > 1 else { return }
         let all = orderedScopes
         guard all.count > 1, let i = all.firstIndex(of: scope) else { return }
         let n = ((i + dir) % all.count + all.count) % all.count
