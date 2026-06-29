@@ -6,6 +6,7 @@ struct ThreadListView: View {
     @State private var searchOpen = false
     @FocusState private var searchFocused: Bool
     @State private var confirmEmptyTrash = false
+    @State private var confirmMarkAllRead = false
 
     var body: some View {
         let threads = state.visibleThreads
@@ -87,6 +88,17 @@ struct ThreadListView: View {
                     .padding(.horizontal, 9).padding(.vertical, 4)
                     .background(state.unreadOnly ? config.accent.opacity(0.14) : .clear, in: Capsule())
             }.buttonStyle(.plain).help("show only unread")
+            if state.folder == .inbox && state.inboxUnread > 0 {
+                Button { confirmMarkAllRead = true } label: {
+                    Text("mark all read").font(Theme.mono(11, .medium)).foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+                }.buttonStyle(.plain)
+                .confirmationDialog("Mark the entire inbox as read?", isPresented: $confirmMarkAllRead, titleVisibility: .visible) {
+                    Button("Mark all read") { state.markAllRead() }
+                    Button("Cancel", role: .cancel) {}
+                }
+            }
             if state.folder == .trash && count > 0 {
                 Button { confirmEmptyTrash = true } label: {
                     Text("empty trash").font(Theme.mono(11, .medium)).foregroundStyle(Theme.muted)
