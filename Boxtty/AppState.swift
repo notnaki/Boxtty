@@ -46,6 +46,14 @@ final class AppState: ObservableObject {
         recentSearches = Array(([t] + recentSearches.filter { $0 != t }).prefix(8))
         UserDefaults.standard.set(recentSearches, forKey: "recentSearches")
     }
+    // pinned searches: user-saved queries surfaced in the sidebar for one-click recall
+    @Published var savedSearches: [String] = (UserDefaults.standard.array(forKey: "savedSearches") as? [String]) ?? []
+    func isSearchSaved(_ q: String) -> Bool { savedSearches.contains(q.trimmingCharacters(in: .whitespaces)) }
+    func toggleSavedSearch(_ q: String) {
+        let t = q.trimmingCharacters(in: .whitespaces); guard !t.isEmpty else { return }
+        if let i = savedSearches.firstIndex(of: t) { savedSearches.remove(at: i) } else { savedSearches.append(t) }
+        if persistenceEnabled { UserDefaults.standard.set(savedSearches, forKey: "savedSearches") }
+    }
     @Published var rules: [MailRule] = MailRule.load()
     @Published var filtersOpen = false
     @Published var aiOpen = false

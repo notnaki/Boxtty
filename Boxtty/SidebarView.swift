@@ -39,6 +39,13 @@ struct SidebarView: View {
                         }
                     }
                 }
+                if !state.savedSearches.isEmpty {
+                    SectionHeader("searches")
+                    ForEach(state.savedSearches, id: \.self) { q in
+                        NavRow(icon: "magnifyingglass", label: q) { state.search = q }
+                            .contextMenu { Button("Remove") { state.toggleSavedSearch(q) } }
+                    }
+                }
             }
             .padding(.horizontal, 8)
             .padding(.top, 6)
