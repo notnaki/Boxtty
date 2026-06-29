@@ -907,6 +907,9 @@ let nc = UNUserNotificationCenter.current()
         (configRef?.markdownCompose ?? true) ? GmailSource.markdownToHTML(body) : GmailSource.plainToHTML(body)
     }
     func compose() { composeGen += 1; composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
+    func composeNew(to: String, subject: String, body: String) {  // bumps gen so a prior forward's async attachment fill can't leak in
+        composeGen += 1; composeSeed = ComposeSeed(to: to, subject: subject, body: body); composeOpen = true
+    }
     func reply(_ t: MailThread) {
         composeGen += 1
         let latest = bodies[t.id]?.last

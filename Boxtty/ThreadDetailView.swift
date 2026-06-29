@@ -198,8 +198,7 @@ private struct MessageBlock: View {
                     Button {
                         if url.scheme == "mailto" {
                             let addr = url.absoluteString.replacingOccurrences(of: "mailto:", with: "").components(separatedBy: "?").first ?? ""
-                            state.composeSeed = AppState.ComposeSeed(to: addr, subject: "Unsubscribe", body: "Please unsubscribe me from this list.")
-                            state.composeOpen = true
+                            state.composeNew(to: addr, subject: "Unsubscribe", body: "Please unsubscribe me from this list.")
                         } else { NSWorkspace.shared.open(url) }
                     } label: {
                         HStack(spacing: 5) { Image(systemName: "nosign").font(.system(size: 9)); Text("unsubscribe").font(Theme.mono(10.5)) }
