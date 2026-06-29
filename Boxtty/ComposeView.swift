@@ -129,6 +129,21 @@ struct ComposeView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(config.accent).keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSend)
+                if let gid = state.composeSeed.threadGmailId {   // replies/forwards within a thread: send & archive it
+                    Button {
+                        state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
+                                   inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
+                                   threadGmailId: gid, from: from, attachments: attachments, reloadAfter: false)  // don't let the reply-reload race the archive
+                        state.archiveByGmailId(gid)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 5) { Image(systemName: "archivebox.fill").font(.system(size: 10)); Text("send & archive").font(Theme.mono(11.5)) }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(canSend ? Theme.muted : Theme.faint)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+                    .disabled(!canSend).help("Send this reply and archive the conversation")
+                }
                 if !to.trimmingCharacters(in: .whitespaces).isEmpty && !canSend {
                     Text("check the address").font(Theme.mono(10.5)).foregroundStyle(.red.opacity(0.8))
                 }
