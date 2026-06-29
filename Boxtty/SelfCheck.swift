@@ -255,6 +255,14 @@ enum SelfCheck {
               == "https://mail.google.com/mail/u/me@x.io/#search/rfc822msgid%3Aabc@mail.gmail.com", "gmail link: strips <> + uses account")
         check(ThreadDetailView.gmailWebURL(messageId: "  ", email: "me@x.io") == nil, "gmail link: blank id ⇒ nil")
 
+        // saved (pinned) searches: toggle adds then removes
+        let ss = AppState(persisted: false)
+        let savedBefore = ss.savedSearches.count
+        ss.toggleSavedSearch("is:unread from:boss")
+        check(ss.isSearchSaved("is:unread from:boss") && ss.savedSearches.count == savedBefore + 1, "saved search: pin adds")
+        ss.toggleSavedSearch(" is:unread from:boss ")   // trims, matches
+        check(!ss.isSearchSaved("is:unread from:boss") && ss.savedSearches.count == savedBefore, "saved search: unpin removes")
+
         // a modal sheet up ⇒ list shortcuts must be suppressed
         let mm = AppState(persisted: false)
         check(!mm.anyModalOpen, "no modal ⇒ shortcuts live")

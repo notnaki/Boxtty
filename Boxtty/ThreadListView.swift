@@ -147,6 +147,11 @@ struct ThreadListView: View {
                     .focused($searchFocused)
                     .onExitCommand { state.search = ""; searchOpen = false; searchFocused = false }
                 if !state.search.isEmpty {
+                    let saved = state.isSearchSaved(state.search)
+                    Button { state.toggleSavedSearch(state.search) } label: {
+                        Image(systemName: saved ? "pin.fill" : "pin").font(.system(size: 10))
+                            .foregroundStyle(saved ? config.accent : Theme.faint)
+                    }.buttonStyle(.plain).help(saved ? "Unpin this search" : "Pin this search to the sidebar")
                     Button { state.search = ""; searchFocused = true } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.faint)
                     }.buttonStyle(.plain)
