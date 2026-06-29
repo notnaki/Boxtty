@@ -41,7 +41,10 @@ struct ThreadListView: View {
             }
             .onChange(of: state.cursorId) { if let c = state.cursorId { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(c, anchor: .center) } } }
             }
-            StatusBar(count: threads.count, unread: threads.reduce(0) { $0 + ($1.unread ? 1 : 0) })
+            // unread: authoritative inbox count (server label stats) when in the inbox — the loaded window is
+            // only ~30 of thousands, so counting visible rows showed a stale near-zero number.
+            StatusBar(count: threads.count,
+                      unread: state.folder == .inbox ? state.inboxUnread : threads.reduce(0) { $0 + ($1.unread ? 1 : 0) })
         }
     }
 
