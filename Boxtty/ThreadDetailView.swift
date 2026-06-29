@@ -125,7 +125,7 @@ struct ThreadDetailView: View {
     }
 }
 
-private struct MessageBlock: View {
+struct MessageBlock: View {   // internal (not private) so SelfCheck can reach the static unsubURL parser
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
     let message: Message

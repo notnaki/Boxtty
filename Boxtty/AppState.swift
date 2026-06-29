@@ -753,14 +753,21 @@ let nc = UNUserNotificationCenter.current()
         toast = Toast(text: "restored to inbox", undoable: true)
     }
     func deleteForever(_ id: Int) {
-        let gid = threads.first(where: { $0.id == id })?.gmailId
+        guard let t = threads.first(where: { $0.id == id }) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
         threads.removeAll { $0.id == id }
-        if let gid {
-            pendingGids.insert(gid)
-            Task { defer { pendingGids.remove(gid) }; try? await source.deleteThread(gid) }
-        }
         toast = Toast(text: "deleted", undoable: false)   // Gmail threads.delete is permanent — can't undo
+        if let gid = t.gmailId {
+            pendingGids.insert(gid)
+            Task { @MainActor [weak self] in
+                defer { self?.pendingGids.remove(gid) }
+                do { try await self?.source.deleteThread(gid) }
+                catch {   // permanent delete failed — the thread still exists server-side, so put it back
+                    self?.threads.append(t)
+                    self?.toast = Toast(text: "delete failed — thread restored", undoable: false)
+                }
+            }
+        }
     }
 
     func applyNewLabel(_ name: String) {

@@ -240,6 +240,11 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        // ── List-Unsubscribe parsing ──
+        check(MessageBlock.unsubURL("<https://h/u>, <mailto:u@h>")?.scheme == "https", "unsub: https preferred over mailto")
+        check(MessageBlock.unsubURL("<mailto:u@h?subject=stop>")?.scheme == "mailto", "unsub: mailto-only parses")
+        check(MessageBlock.unsubURL("not a url") == nil, "unsub: garbage yields nil")
+
         let nowRef = Date(timeIntervalSince1970: 1_700_000_000)
         check(shortTime(nowRef.addingTimeInterval(-30), now: nowRef) == "now", "time: <1m reads 'now'")
         check(shortTime(nowRef.addingTimeInterval(-300), now: nowRef) == "5m", "time: 5 minutes reads '5m'")
