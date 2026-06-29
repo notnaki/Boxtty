@@ -129,7 +129,8 @@ struct ThreadDetailView: View {
             ?? thread.fromEmail
             ?? thread.sender
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        // thread.sender is a display name; only offer the action for a real address.
+        return ContactBook.isEmail(trimmed) ? trimmed : nil
     }
 
     private func openInGmail(_ thread: MailThread) {
