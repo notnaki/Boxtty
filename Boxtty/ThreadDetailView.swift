@@ -114,8 +114,23 @@ struct ThreadDetailView: View {
             iconButton("arrowshape.turn.up.left", help: "Reply (r)") { state.reply(thread) }
             iconButton("arrowshape.turn.up.left.2", help: "Reply all (a)") { state.replyAll(thread) }
             iconButton("arrowshape.turn.up.right", help: "Forward (f)") { state.forward(thread) }
+            if let sender = senderEmail(thread) {
+                iconButton("square.and.pencil", help: "Email this sender") {
+                    state.composeNew(to: sender, subject: "", body: "")
+                }
+            }
         }
         .padding(.leading, 14).padding(.trailing, 10).frame(height: 48)
+    }
+
+    /// Sender address for a fresh compose: latest message's from, else the thread's reply target, else display sender.
+    private func senderEmail(_ thread: MailThread) -> String? {
+        let candidate = state.bodies[thread.id]?.last?.fromEmail
+            ?? thread.fromEmail
+            ?? thread.sender
+        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        // thread.sender is a display name; only offer the action for a real address.
+        return ContactBook.isEmail(trimmed) ? trimmed : nil
     }
 
     private func openInGmail(_ thread: MailThread) {
