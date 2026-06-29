@@ -47,7 +47,7 @@ struct SidebarView: View {
         .background(Color.clear)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if state.isConnected && state.orderedScopes.count > 1 {
+                if state.isConnected && state.accounts.count > 1 {   // single account ⇒ rail is just two redundant dots
                     AccountDots().padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
                 }
                 HStack {
