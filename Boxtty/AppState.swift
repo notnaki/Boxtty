@@ -324,7 +324,8 @@ final class AppState: ObservableObject {
             for t in merged { if let e = t.fromEmail { ContactBook.shared.remember(name: t.sender, email: e) } }
             ContactBook.shared.save()
             threads = merged
-            exhausted.removeAll(); pageCursor.removeAll()   // fresh full load — older pages may exist again
+            exhausted.removeAll()   // fresh full load — a previously-exhausted view may retry
+            // NOTE: keep pageCursor across reloads so a deep scroll survives new mail arriving (it loads at the top).
             if isConnected {
                 lastHistoryId = (try? await source.currentHistoryId()) ?? lastHistoryId
                 serverInboxUnread = (try? await source.inboxUnreadCount()) ?? serverInboxUnread
