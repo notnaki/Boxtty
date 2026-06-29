@@ -22,7 +22,51 @@ final class Config: ObservableObject {
     @Published var fontSize: CGFloat = 13
     @Published var compact: Bool = false
 
+    // mail behavior
+    @Published var markReadOnOpen: Bool = true
+    @Published var notifyOnArrival: Bool = true
+    @Published var darkEmail: Bool = true
+    @Published var blockRemoteImages: Bool = true   // privacy: hide remote images until asked
+    // compose
+    @Published var undoSendSeconds: Int = 5     // 0 = send immediately, max 30
+    @Published var markdownCompose: Bool = true  // compile **markdown** to HTML on send
+    @Published var composeSnippets: [String] = ["Hi ,", "Thanks,", "Best,", "Following up on this — ", "Sounds good.", "Let me know."]
+    @Published var signature: String = ""        // global default, stored in signature.txt (multi-line)
+    @Published var signatures: [String: String] = [:]   // per-account override (email → sig), signatures.json
+    /// The signature for a sending account, falling back to the global one.
+    func signature(for email: String?) -> String {
+        if let e = email, let s = signatures[e.lowercased()], !s.isEmpty { return s }
+        return signature
+    }
+    // sync
+    @Published var syncIdle: Bool = true
+    @Published var cacheAllOnConnect: Bool = false   // download the whole inbox after connecting
+    @Published var pollSeconds: Int = 20
+    // ai
+    @Published var aiProvider: String = "apple"    // apple | anthropic | openai | gemini | ollama
+    @Published var aiKey: String = ""              // API key (stored in ai-key.txt)
+    @Published var aiBaseUrl: String = ""          // for openai-compatible / ollama
+    @Published var aiModel: String = ""            // empty ⇒ provider default
+    @Published var aiAutoLabel: Bool = false       // classify arriving inbox mail into a label with AI
+    @Published var aiLabels: [String] = []         // candidate labels for auto-labeling
+    // keyboard: single-key action bindings (vim-style)
+    static let keyActions: [(String, String)] = [
+        ("next", "next message"), ("prev", "previous message"), ("open", "open"), ("back", "back to list"),
+        ("select", "select"), ("archive", "archive"), ("star", "star"), ("read", "toggle read"),
+        ("snooze", "snooze"), ("compose", "compose"), ("reply", "reply"), ("replyAll", "reply all"),
+        ("forward", "forward"), ("spam", "mark spam"),
+    ]
+    static let defaultKeymap: [String: String] = [
+        "next": "j", "prev": "k", "open": "l", "back": "h", "select": "x", "archive": "e", "star": "s",
+        "read": "u", "snooze": "z", "compose": "c", "reply": "r", "replyAll": "a", "forward": "f", "spam": "!",
+    ]
+    @Published var keymap: [String: String] = Config.defaultKeymap
+    func actionForKey(_ key: String) -> String? { key.isEmpty ? nil : keymap.first { $0.value == key }?.key }
+
     var rowPad: CGFloat { compact ? 7 : 11 }
+    static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
+    static var signaturesPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signatures.json") }
+    static var aiKeyPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("ai-key.txt") }
 
     private var fileWatch: DispatchSourceFileSystemObject?
     private var dirWatch: DispatchSourceFileSystemObject?
@@ -50,9 +94,39 @@ final class Config: ObservableObject {
         density = "\(compact ? "compact" : "comfortable")"
         sidebar_width = \(Int(sidebarWidth))
         divider_width = \(Int(dividerWidth))
+
+        [mail]
+        mark_read_on_open = \(markReadOnOpen)
+        notify_on_arrival = \(notifyOnArrival)
+        dark_email = \(darkEmail)
+        block_remote_images = \(blockRemoteImages)
+
+        [compose]
+        undo_send_seconds = \(undoSendSeconds)
+        markdown = \(markdownCompose)
+        snippets = "\(composeSnippets.joined(separator: " | "))"
+
+        [sync]
+        idle = \(syncIdle)
+        cache_all = \(cacheAllOnConnect)
+        poll_seconds = \(pollSeconds)
+
+        [ai]
+        provider = "\(aiProvider)"
+        base_url = "\(aiBaseUrl)"
+        model = "\(aiModel)"
+        auto_label = \(aiAutoLabel)
+        labels = "\(aiLabels.joined(separator: ", "))"
+
+        [keys]
+        \(Config.keyActions.map { "\($0.0) = \"\(keymap[$0.0] ?? "")\"" }.joined(separator: "\n        "))
         """
         try? FileManager.default.createDirectory(at: Config.path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? toml.write(to: Config.path, atomically: true, encoding: .utf8)
+        try? signature.write(to: Config.signaturePath, atomically: true, encoding: .utf8)
+        let sigs = signatures.filter { !$0.value.isEmpty }
+        try? JSONEncoder().encode(sigs).write(to: Config.signaturesPath)
+        try? aiKey.write(to: Config.aiKeyPath, atomically: true, encoding: .utf8)
     }
 
     static func hex(_ c: Color) -> String {
@@ -73,6 +147,25 @@ final class Config: ObservableObject {
         if let d = kv["layout.divider_width"], let v = Double(d) { dividerWidth = CGFloat(v) }
         if let f = kv["theme.font_size"], let v = Double(f) { fontSize = CGFloat(v) }
         if let den = kv["layout.density"] { compact = den == "compact" }
+        if let b = kv["mail.mark_read_on_open"] { markReadOnOpen = (b == "true") }
+        if let b = kv["mail.notify_on_arrival"] { notifyOnArrival = (b == "true") }
+        if let b = kv["mail.dark_email"] { darkEmail = (b == "true") }
+        if let b = kv["mail.block_remote_images"] { blockRemoteImages = (b == "true") }
+        if let u = kv["compose.undo_send_seconds"], let v = Int(u) { undoSendSeconds = max(0, min(30, v)) }
+        if let b = kv["compose.markdown"] { markdownCompose = (b == "true") }
+        if let sn = kv["compose.snippets"] { let parts = sn.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }; if !parts.isEmpty { composeSnippets = parts } }
+        if let b = kv["sync.idle"] { syncIdle = (b == "true") }
+        if let b = kv["sync.cache_all"] { cacheAllOnConnect = (b == "true") }
+        if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
+        signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
+        if let d = try? Data(contentsOf: Config.signaturesPath), let m = try? JSONDecoder().decode([String: String].self, from: d) { signatures = m }
+        aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
+        if let pv = kv["ai.provider"], !pv.isEmpty { aiProvider = pv }
+        if let bu = kv["ai.base_url"] { aiBaseUrl = bu }
+        if let m = kv["ai.model"] { aiModel = m }
+        if let b = kv["ai.auto_label"] { aiAutoLabel = (b == "true") }
+        if let l = kv["ai.labels"] { aiLabels = l.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+        for (action, _) in Config.keyActions { if let k = kv["keys.\(action)"], !k.isEmpty { keymap[action] = k } }
     }
 
     private func startWatching() {
@@ -117,11 +210,15 @@ final class Config: ObservableObject {
             }
             guard let eq = line.firstIndex(of: "=") else { continue }
             let key = line[..<eq].trimmingCharacters(in: .whitespaces)
-            var val = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if let hash = val.firstIndex(of: "#"), !val.hasPrefix("\"") {
-                val = val[..<hash].trimmingCharacters(in: .whitespaces)
+            let rawVal = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            let val: String
+            if rawVal.hasPrefix("\""), let close = rawVal.dropFirst().firstIndex(of: "\"") {
+                val = String(rawVal[rawVal.index(after: rawVal.startIndex)..<close])   // quoted ⇒ content between quotes, ignore any trailing # comment
+            } else if let hash = rawVal.firstIndex(of: "#") {
+                val = rawVal[..<hash].trimmingCharacters(in: .whitespaces)               // unquoted ⇒ strip inline comment
+            } else {
+                val = rawVal
             }
-            val = val.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
             out[(section.isEmpty ? key : "\(section).\(key)")] = val
         }
         return out

@@ -4,12 +4,53 @@ struct RootView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
     @FocusState private var keyFocus: Bool
+    @State private var pendingG = false   // vim-style: g then a folder key
 
     private var windowRadius: CGFloat { config.radius }
     private var reading: Bool { !state.panes.isEmpty }   // a mail is open
 
     private func handleKey(_ p: KeyPress) -> KeyPress.Result {
-        if p.modifiers.contains(.command) { return .ignored }
+        if state.editing { return .ignored }   // typing in search/compose — let the field have the keys
+        if pendingG {
+            pendingG = false
+            switch p.characters {
+            case "i": state.go(.inbox);   return .handled
+            case "s": state.go(.starred); return .handled
+            case "e": state.go(.sent);    return .handled
+            case "d": state.go(.drafts);  return .handled
+            case "a": state.go(.archive); return .handled
+            case "z": state.go(.snoozed); return .handled
+            case "t": state.go(.trash);   return .handled
+            case "g": if let f = state.visibleThreads.first?.id { state.cursorId = f }; return .handled  // gg ⇒ top
+            default:  break
+            }
+        }
+        if p.characters == "g", p.modifiers.isEmpty { pendingG = true; return .handled }
+        if p.characters == "G" { if let l = state.visibleThreads.last?.id { state.cursorId = l }; return .handled }  // G ⇒ bottom
+        if p.characters == "/", p.modifiers.isEmpty { state.focusSearchTick += 1; return .handled }
+        if p.characters == "?" { state.helpOpen = true; return .handled }
+        if p.modifiers.contains(.option) {     // ⌥←/⌥→ cycle accounts (companion to the swipe + dot rail)
+            if p.key == .leftArrow  { state.cycleScope(-1); return .handled }
+            if p.key == .rightArrow { state.cycleScope(1);  return .handled }
+        }
+        if p.key == .tab, state.panes.count > 1 {     // Tab / ⇧Tab cycle split reading panes
+            let n = state.panes.count
+            state.focusPane(p.modifiers.contains(.shift) ? (state.focusedPane - 1 + n) % n : (state.focusedPane + 1) % n)
+            return .handled
+        }
+        if p.modifiers.contains(.command) {
+            switch p.characters {
+            case "a": state.selectAllVisible(); return .handled
+            case "r": state.reload();           return .handled
+            case "f": state.focusSearchTick += 1; return .handled
+            default:
+                if let n = Int(p.characters), n >= 0 {   // ⌘0 ⇒ all inboxes, ⌘1…⌘9 ⇒ account N
+                    let scopes = state.orderedScopes
+                    if n < scopes.count { state.go(scope: scopes[n]); return .handled }
+                }
+                return .ignored
+            }
+        }
         switch p.key {
         case .upArrow:   state.move(by: -1); return .handled
         case .downArrow: state.move(by: 1);  return .handled
@@ -23,22 +64,29 @@ struct RootView: View {
             return .handled
         default: break
         }
-        switch p.characters {
-        case "j": state.move(by: 1)
-        case "k": state.move(by: -1)
-        case "l": state.openCursor()
-        case "h": state.back()
-        case "x": if let id = state.cursorId ?? state.actionTargetId { state.toggleSelect(id) }
-        case "e": if state.hasSelection { state.archiveSelected() } else if let id = state.actionTargetId { state.archive(id) }
-        case "s": if state.hasSelection { state.starSelected() } else if let id = state.actionTargetId { state.toggleStar(id) }
-        case "u": if state.hasSelection { state.readSelected() } else if let id = state.actionTargetId { state.toggleRead(id) }
-        case "z": if state.hasSelection { state.snoozeSelected() } else if let id = state.actionTargetId { state.snooze(id) }
-        case "c": state.compose()
-        case "r": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) }
-        case "f": if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) }
-        default: return .ignored
+        if let action = config.actionForKey(p.characters) { performKeyAction(action); return .handled }
+        return .ignored
+    }
+
+    private func performKeyAction(_ a: String) {
+        func target(_ run: (MailThread) -> Void) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { run(t) } }
+        switch a {
+        case "next": state.move(by: 1)
+        case "prev": state.move(by: -1)
+        case "open": state.openCursor()
+        case "back": state.back()
+        case "select": if let id = state.cursorId ?? state.actionTargetId { state.toggleSelect(id) }
+        case "archive": if state.hasSelection { state.archiveSelected() } else if let id = state.actionTargetId { state.archive(id) }
+        case "star": if state.hasSelection { state.starSelected() } else if let id = state.actionTargetId { state.toggleStar(id) }
+        case "read": if state.hasSelection { state.readSelected() } else if let id = state.actionTargetId { state.toggleRead(id) }
+        case "snooze": if state.hasSelection { state.snoozeSelected() } else if let id = state.actionTargetId { state.snooze(id) }
+        case "compose": state.compose()
+        case "reply": target { state.reply($0) }
+        case "replyAll": target { state.replyAll($0) }
+        case "forward": target { state.forward($0) }
+        case "spam": if let id = state.actionTargetId { state.markSpam(id) }
+        default: break
         }
-        return .handled
     }
 
     var body: some View {
@@ -61,7 +109,11 @@ struct RootView: View {
                     // list shrinks to a resizable column with the reading pane(s).
                     HStack(spacing: 0) {
                         ThreadListView()
-                            .frame(maxWidth: reading ? config.listWidth : .infinity)
+                            .frame(minWidth: reading ? 280 : nil, maxWidth: reading ? config.listWidth : .infinity)
+                            .id(state.scope)
+                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                    removal: .opacity))
+                            .animation(.easeOut(duration: 0.22), value: state.scope)
 
                         if reading {
                             PaneResizer(config: config)
@@ -86,6 +138,7 @@ struct RootView: View {
                         }
                     }
                     .background(Theme.canvas)
+                    .background(SwipeCatcher { state.cycleScope($0) })
                     .clipShape(RoundedRectangle(cornerRadius: windowRadius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: windowRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
                     .padding(.bottom, 8)
@@ -104,10 +157,24 @@ struct RootView: View {
         .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
         .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
         .onChange(of: state.composeOpen) { if !state.composeOpen { keyFocus = true } }
+        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
+        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
+        .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }
+        .onChange(of: state.aiOpen) { if !state.aiOpen { keyFocus = true } }
+        .onChange(of: state.filtersOpen) { if !state.filtersOpen { keyFocus = true } }
+        .onChange(of: state.snoozePickerOpen) { if !state.snoozePickerOpen { keyFocus = true } }
+        .onChange(of: state.helpOpen) { if !state.helpOpen { keyFocus = true } }
+        .onChange(of: state.newLabelOpen) { if !state.newLabelOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
         .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
         .sheet(isPresented: $state.settingsOpen) { SettingsView() }
+        .sheet(isPresented: $state.snoozePickerOpen) { SnoozePickerView() }
+        .sheet(isPresented: $state.helpOpen) { HelpView() }
+        .sheet(isPresented: $state.newLabelOpen) { NewLabelView() }
+        .sheet(isPresented: $state.scheduledOpen) { ScheduledView() }
+        .sheet(isPresented: $state.aiOpen) { AIResultView() }
+        .sheet(isPresented: $state.filtersOpen) { FiltersView() }
         .overlay(alignment: .bottom) { ToastView(state: state, config: config) }
         .overlay { if state.paletteOpen { CommandPaletteView() } }
     }

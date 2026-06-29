@@ -125,6 +125,11 @@ struct TitleBar: View {
                 Text("boxtty").font(Theme.mono(11.5, .medium)).foregroundStyle(Theme.body)
                 Text("/").font(Theme.mono(11.5)).foregroundStyle(Theme.faint)
                 Text(pathLabel).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
+                if state.inboxUnread > 0 {
+                    Text("\(state.inboxUnread)").font(Theme.mono(9.5, .medium)).foregroundStyle(config.accent)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(config.accent.opacity(0.14), in: Capsule())
+                }
             }
             .padding(.leading, 4)
             Spacer()

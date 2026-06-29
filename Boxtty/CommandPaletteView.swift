@@ -22,7 +22,20 @@ struct CommandPaletteView: View {
             PaletteAction(label: "toggle sidebar", hint: "⌘B") { state.sidebarCollapsed.toggle() },
             PaletteAction(label: "toggle density", hint: "⇧⌘D") { config.compact.toggle() },
             PaletteAction(label: "open settings", hint: "⌘,") { state.settingsOpen = true },
+            PaletteAction(label: "filters / rules", hint: nil) { state.filtersOpen = true },
             PaletteAction(label: "connect an account", hint: nil) { state.connectOpen = true },
+            PaletteAction(label: "mark all inbox read", hint: nil) { state.markAllRead() },
+            PaletteAction(label: "mark visible as read", hint: nil) { state.markVisibleRead() },
+            PaletteAction(label: "next unread message", hint: nil) { state.nextUnread() },
+            PaletteAction(label: state.caching ? "caching all mail…" : "cache all mail", hint: nil) { state.cacheAllMail() },
+            PaletteAction(label: "scheduled" + (state.scheduled.isEmpty ? "" : " (\(state.scheduled.count))"), hint: nil) { state.scheduledOpen = true },
+            PaletteAction(label: "reply", hint: "r") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.reply(t) } },
+            PaletteAction(label: "reply all", hint: "a") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.replyAll(t) } },
+            PaletteAction(label: "forward", hint: "f") { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.forward(t) } },
+            PaletteAction(label: "mark as spam", hint: "!") { if let id = state.actionTargetId { state.markSpam(id) } },
+            PaletteAction(label: "AI: summarize thread", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.summarize, t) } },
+            PaletteAction(label: "AI: smart reply", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.smartReply, t) } },
+            PaletteAction(label: "AI: action items", hint: nil) { if let id = state.actionTargetId, let t = state.threads.first(where: { $0.id == id }) { state.runAI(.actionItems, t) } },
         ]
         for acc in state.accounts {
             base.append(PaletteAction(label: "switch to \(acc.email)", hint: nil) { state.scope = .account(acc.id); state.back() })
@@ -41,7 +54,7 @@ struct CommandPaletteView: View {
                     Text("›").font(Theme.mono(15, .semibold)).foregroundStyle(config.accent)
                     TextField("type a command", text: $query)
                         .textFieldStyle(.plain).font(Theme.mono(14)).focused($focused)
-                        .onKeyPress(.downArrow) { active = min(active + 1, filtered.count - 1); return .handled }
+                        .onKeyPress(.downArrow) { active = filtered.isEmpty ? 0 : min(active + 1, filtered.count - 1); return .handled }
                         .onKeyPress(.upArrow) { active = max(active - 1, 0); return .handled }
                         .onKeyPress(.return) { runActive(); return .handled }
                         .onKeyPress(.escape) { close(); return .handled }

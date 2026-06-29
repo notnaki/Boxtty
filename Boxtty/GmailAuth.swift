@@ -23,18 +23,38 @@ struct OAuthTokens: Codable {
     var expiry: Date
     var isExpired: Bool { Date() >= expiry.addingTimeInterval(-60) }
 
-    static var url: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/tokens.json")
-    }
-    static func load() -> OAuthTokens? {
-        guard let d = try? Data(contentsOf: url) else { return nil }
+    private static var dir: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty") }
+    static var legacyURL: URL { dir.appendingPathComponent("tokens.json") }
+    static func safe(_ email: String) -> String { email.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "..", with: "_") }
+    static func url(_ email: String) -> URL { dir.appendingPathComponent("tokens-\(safe(email)).json") }
+    static func load(_ email: String) -> OAuthTokens? {
+        guard let d = try? Data(contentsOf: url(email)) else { return nil }
         return try? JSONDecoder().decode(OAuthTokens.self, from: d)
     }
-    func save() {
-        try? FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(self) { try? d.write(to: Self.url) }
+    static func loadLegacy() -> OAuthTokens? {
+        guard let d = try? Data(contentsOf: legacyURL) else { return nil }
+        return try? JSONDecoder().decode(OAuthTokens.self, from: d)
     }
-    static func clear() { try? FileManager.default.removeItem(at: url) }
+    func save(_ email: String) {
+        try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(self) { try? d.write(to: Self.url(email)) }
+    }
+    static func clear(_ email: String) { try? FileManager.default.removeItem(at: url(email)) }
+}
+
+/// The list of connected account emails (multi-account).
+enum ConnectedAccounts {
+    static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/accounts.json") }
+    static func load() -> [String] {
+        guard let d = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: d)) ?? []
+    }
+    static func save(_ emails: [String]) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(emails) { try? d.write(to: url) }
+    }
+    static func add(_ email: String) { var l = load(); if !l.contains(email) { l.append(email); save(l) } }
+    static func remove(_ email: String) { save(load().filter { $0 != email }) }
 }
 
 private extension Data {
@@ -47,9 +67,11 @@ private extension Data {
 enum GmailAuth {
     static let redirect = "http://127.0.0.1:8000"
     static let scope = "https://mail.google.com/ openid email"
-    static var isConnected: Bool { OAuthTokens.load() != nil }
+    static var accounts: [String] { ConnectedAccounts.load() }
+    static var isConnected: Bool { !accounts.isEmpty || OAuthTokens.loadLegacy() != nil }
 
-    static func connect() async throws -> OAuthTokens {
+    /// Run the OAuth flow, store tokens under the resolved email, register the account. Returns the email.
+    static func connect() async throws -> String {
         guard let creds = GoogleCreds.load() else { throw AuthError.noCreds }
         let verifier = pkceVerifier()
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
@@ -69,12 +91,14 @@ enum GmailAuth {
         if let url = c.url { NSWorkspace.shared.open(url) }
         let code = try await catcher.code()
         let tokens = try await exchange(code: code, verifier: verifier, creds: creds)
-        tokens.save()
-        return tokens
+        let email = try await userEmail(token: tokens.accessToken)
+        guard email.contains("@") else { throw AuthError.token("could not resolve account email") }
+        tokens.save(email)
+        ConnectedAccounts.add(email)
+        return email
     }
 
-    static func userEmail() async throws -> String {
-        let token = try await accessToken()
+    static func userEmail(token: String) async throws -> String {
         var req = URLRequest(url: URL(string: "https://openidconnect.googleapis.com/v1/userinfo")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (d, _) = try await URLSession.shared.data(for: req)
@@ -82,12 +106,34 @@ enum GmailAuth {
         return (try? JSONDecoder().decode(U.self, from: d))?.email ?? "gmail"
     }
 
-    static func accessToken() async throws -> String {
-        guard var t = OAuthTokens.load() else { throw AuthError.token("not connected") }
-        if t.isExpired, let rt = t.refreshToken, let creds = GoogleCreds.load() {
-            t = try await refresh(rt, creds); t.save()
+    static func accessToken(for email: String, forceRefresh: Bool = false) async throws -> String {
+        // Legacy fallback only pre-migration (no per-account files yet) — otherwise account B could
+        // pick up account A's leftover legacy token.
+        let stored = OAuthTokens.load(email) ?? (accounts.isEmpty ? OAuthTokens.loadLegacy() : nil)
+        guard var t = stored else { throw AuthError.token("not connected") }
+        if t.isExpired || forceRefresh {
+            // must refresh, but can't ⇒ surface it instead of handing back a dead token that 401s every call
+            guard let rt = t.refreshToken, let creds = GoogleCreds.load() else { throw AuthError.token("session expired — reconnect the account") }
+            t = try await refresh(rt, creds); t.save(email)
         }
         return t.accessToken
+    }
+
+    static func disconnect(_ email: String) { OAuthTokens.clear(email); ConnectedAccounts.remove(email) }
+    static func disconnectAll() {
+        for e in accounts { OAuthTokens.clear(e) }
+        ConnectedAccounts.save([])
+        try? FileManager.default.removeItem(at: OAuthTokens.legacyURL)
+    }
+    /// Migrate a pre-multi-account tokens.json into the per-account scheme (run once on launch).
+    static func migrateLegacyIfNeeded() async {
+        guard accounts.isEmpty, var t = OAuthTokens.loadLegacy() else { return }
+        if t.isExpired, let rt = t.refreshToken, let creds = GoogleCreds.load() { t = (try? await refresh(rt, creds)) ?? t }
+        // Don't finalize on a failed email lookup — that permanently mislabels the account "gmail"
+        // (breaks IMAP IDLE auth + send From). Bail and retry next launch; legacy file stays put.
+        guard let email = try? await userEmail(token: t.accessToken), email.contains("@") else { return }
+        t.save(email); ConnectedAccounts.add(email)
+        try? FileManager.default.removeItem(at: OAuthTokens.legacyURL)
     }
 
     private static func pkceVerifier() -> String {
