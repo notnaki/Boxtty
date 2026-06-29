@@ -593,21 +593,23 @@ let nc = UNUserNotificationCenter.current()
     var isConnected: Bool { source.label == "gmail" }
 
     // ── derived ───────────────────────────────────────────────────────────
+    // Newest first, with id as a stable tie-breaker so equal-timestamp threads don't reshuffle across reloads.
+    static func byRecency(_ a: MailThread, _ b: MailThread) -> Bool { a.date != b.date ? a.date > b.date : a.id > b.id }
     var visibleThreads: [MailThread] {
         if !search.isEmpty {
             // searching is global (across all mail); prefer server results, local filter as instant feedback
-            if isConnected, let sr = serverSearchResults { return sr.sorted { $0.date > $1.date } }
+            if isConnected, let sr = serverSearchResults { return sr.sorted(by: Self.byRecency) }
             let q = Self.parseSearch(search)
             // pure server query (to:/has:/before:…) has nothing to match locally — wait for the server
             // instead of dumping the entire inbox.
             if isConnected && !q.hasLocalCriteria { return [] }
-            return threads.filter { q.matches($0) }.sorted { $0.date > $1.date }
+            return threads.filter { q.matches($0) }.sorted(by: Self.byRecency)
         }
         var list = threads.filter { folder.contains($0) }
         if folder == .inbox, inboxCategory != .all { list = list.filter { inboxCategory.matches($0.triage) } }
         if unreadOnly { list = list.filter { $0.unread } }
         if case .account(let id) = scope { list = list.filter { $0.accountId == id } }
-        return list.sorted { $0.date > $1.date }
+        return list.sorted(by: Self.byRecency)
     }
     private func onSearchChanged() {
         serverSearchResults = nil
