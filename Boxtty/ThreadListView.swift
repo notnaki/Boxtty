@@ -40,7 +40,7 @@ struct ThreadListView: View {
             }
             .onChange(of: state.cursorId) { if let c = state.cursorId { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(c, anchor: .center) } } }
             }
-            StatusBar(count: threads.count)
+            StatusBar(count: threads.count, unread: threads.reduce(0) { $0 + ($1.unread ? 1 : 0) })
         }
     }
 
@@ -304,8 +304,8 @@ private struct StatusBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
     let count: Int
+    let unread: Int
     var body: some View {
-        let unread = state.visibleThreads.filter { $0.unread }.count
         HStack(spacing: 0) {
             HStack(spacing: 5) { Rectangle().fill(config.accent).frame(width: 2, height: 11); Text("normal").foregroundStyle(Theme.muted) }
             sep
