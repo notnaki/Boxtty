@@ -756,6 +756,9 @@ let nc = UNUserNotificationCenter.current()
         if Folder.inbox.contains(threads[i]) { adjustInboxUnread(read ? -1 : +1) }
         remote(id) { try await self.source.setRead($0, read) }
     }
+    func archiveByGmailId(_ gid: String) {   // send-and-archive: archive the thread being replied to
+        if let id = threads.first(where: { $0.gmailId == gid })?.id { archive(id) }
+    }
     func archive(_ id: Int) {
         guard let i = index(id) else { return }
         snapshot(); advanceSelectionAwayFrom(id)
