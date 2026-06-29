@@ -285,6 +285,10 @@ private struct BulkBar: View {
     var body: some View {
         HStack(spacing: 4) {
             Text("\(state.selectedIds.count) selected").font(Theme.mono(11, .medium)).foregroundStyle(config.accent)
+            if state.selectedIds.count < state.visibleThreads.count {
+                Button { state.selectAllVisible() } label: { Text("select all").font(Theme.mono(11)).foregroundStyle(config.accent.opacity(0.85)) }
+                    .buttonStyle(.plain).help("select all in this view (⌘A)")
+            }
             Spacer()
             act("archivebox", "archive") { state.archiveSelected() }
             act("trash", "trash") { state.trashSelected() }
