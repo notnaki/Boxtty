@@ -84,6 +84,9 @@ struct ThreadDetailView: View {
             }
             iconButton(thread.starred ? "star.fill" : "star", help: "Star (s)", active: thread.starred) { state.toggleStar(thread.id) }
             iconButton(thread.unread ? "envelope.badge" : "envelope.open", help: "Toggle read (u)") { state.toggleRead(thread.id) }
+            if thread.lastMessageId?.nilIfEmpty != nil {
+                iconButton("safari", help: "Open in Gmail") { openInGmail(thread) }
+            }
             if thread.snoozedUntil != nil {
                 iconButton("tray.and.arrow.down", help: "Back to inbox") { state.unsnooze(thread.id) }
             } else if !thread.trashed {
@@ -115,6 +118,20 @@ struct ThreadDetailView: View {
         .padding(.leading, 14).padding(.trailing, 10).frame(height: 48)
     }
 
+    private func openInGmail(_ thread: MailThread) {
+        guard let mid = thread.lastMessageId,
+              let url = Self.gmailWebURL(messageId: mid, email: state.accountEmail(thread.accountId) ?? "") else { return }
+        NSWorkspace.shared.open(url)
+    }
+    /// Deep-link to the conversation in Gmail web via an rfc822msgid: search (robust across id formats).
+    static func gmailWebURL(messageId: String, email: String) -> URL? {
+        let clean = messageId.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+        guard !clean.isEmpty else { return nil }
+        // /u/<email> picks the right signed-in account; 0 = first. Encode defensively (normal emails are unchanged).
+        let user = email.isEmpty ? "0" : (email.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? email)
+        let q = "rfc822msgid:\(clean)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? clean
+        return URL(string: "https://mail.google.com/mail/u/\(user)/#search/\(q)")
+    }
     private func iconButton(_ name: String, help: String, active: Bool = false, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name).font(.system(size: 14))

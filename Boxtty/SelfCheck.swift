@@ -250,6 +250,11 @@ enum SelfCheck {
         check(!AppState.parseSearch("to:bob").hasLocalCriteria, "search: pure server query has no local criteria (no inbox dump)")
         check(AppState.parseSearch("budget").hasLocalCriteria, "search: text query is locally filterable")
 
+        // open-in-Gmail deep link
+        check(ThreadDetailView.gmailWebURL(messageId: "<abc@mail.gmail.com>", email: "me@x.io")?.absoluteString
+              == "https://mail.google.com/mail/u/me@x.io/#search/rfc822msgid%3Aabc@mail.gmail.com", "gmail link: strips <> + uses account")
+        check(ThreadDetailView.gmailWebURL(messageId: "  ", email: "me@x.io") == nil, "gmail link: blank id ⇒ nil")
+
         // a modal sheet up ⇒ list shortcuts must be suppressed
         let mm = AppState(persisted: false)
         check(!mm.anyModalOpen, "no modal ⇒ shortcuts live")
