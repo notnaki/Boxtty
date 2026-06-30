@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 struct ComposeView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var config: Config
-    @Environment(\.dismiss) private var dismiss
+    private func close() { state.composeOpen = false }
 
     @State private var to = ""
     @State private var cc = ""
@@ -44,6 +44,8 @@ struct ComposeView: View {
     }
 
     var body: some View {
+        ZStack {
+        Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { tryClose() }   // click the backdrop to dismiss
         VStack(spacing: 0) {
             HStack {
                 Text("new message").font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
@@ -129,7 +131,7 @@ struct ComposeView: View {
                     state.send(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
                                threadGmailId: state.composeSeed.threadGmailId, from: from, attachments: attachments)
-                    dismiss()
+                    close()
                 } label: {
                     HStack(spacing: 6) { Image(systemName: "paperplane.fill"); Text("send").font(Theme.mono(12, .medium)) }
                 }
@@ -141,7 +143,7 @@ struct ComposeView: View {
                                    inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
                                    threadGmailId: gid, from: from, attachments: attachments, reloadAfter: false)  // don't let the reply-reload race the archive
                         state.archiveByGmailId(gid)
-                        dismiss()
+                        close()
                     } label: {
                         HStack(spacing: 5) { Image(systemName: "archivebox.fill").font(.system(size: 10)); Text("send & archive").font(Theme.mono(11.5)) }
                     }
@@ -172,7 +174,7 @@ struct ComposeView: View {
                     state.saveDraft(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                                     inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
                                     threadGmailId: state.composeSeed.threadGmailId, from: from, attachments: attachments)
-                    dismiss()
+                    close()
                 } label: { Text("save draft").font(Theme.mono(12, .medium)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 Spacer()
@@ -181,10 +183,11 @@ struct ComposeView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .frame(width: 560, height: 520)
-        .background(Theme.elevated)
+        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: config.radius + 2, style: .continuous))
+        .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
         .onExitCommand { tryClose() }
         .confirmationDialog("Discard this message?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) { dismiss() }
+            Button("Discard", role: .destructive) { close() }
             Button("Keep editing", role: .cancel) {}
         }
         .onChange(of: state.composeSeed.attachments) {
@@ -203,17 +206,18 @@ struct ComposeView: View {
             showCcBcc = !cc.isEmpty || !bcc.isEmpty; from = state.composeSeed.fromEmail ?? state.accounts.first?.email ?? ""; initialBody = messageBody; attachments = state.composeSeed.attachments; loaded = true
             if !to.isEmpty { bodyFocused = true }
         }
+        }
     }
 
     private var hasContent: Bool {
         !to.isEmpty || !subject.isEmpty || !attachments.isEmpty || messageBody != initialBody
     }
-    private func tryClose() { if hasContent { confirmDiscard = true } else { dismiss() } }
+    private func tryClose() { if hasContent { confirmDiscard = true } else { close() } }
     private func sched(_ date: Date) {
         state.scheduleSend(to: to, subject: subject, body: messageBody, cc: cc, bcc: bcc,
                            inReplyTo: state.composeSeed.inReplyTo, references: state.composeSeed.references,
                            threadGmailId: state.composeSeed.threadGmailId, at: date)
-        showSchedulePicker = false; dismiss()
+        showSchedulePicker = false; close()
     }
 
     /// Append a snippet (TextEditor has no caret binding before macOS 15).
