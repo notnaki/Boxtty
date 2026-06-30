@@ -10,7 +10,7 @@ struct HelpView: View {
             ("↑ / ↓", "move up / down"), ("⏎", "open"), ("⎋", "back / clear selection"),
             ("⌥← / ⌥→", "switch account"), ("g then i/s/e/d/a/z/t", "go to folder"),
             ("/", "search"), ("⌘K", "command palette"), ("⌘A", "select all"), ("⌘R", "refresh"),
-            ("⌘N", "new message"), ("⌘B", "toggle sidebar"), ("⌘0", "all inboxes"),
+            ("⌘N", "new message"), ("⌘B", "toggle sidebar"),
             ("⌫", "trash"), ("⇧⌘D", "density"), ("⌘,", "settings"),
             ("swipe ⟷", "switch account"),
             ("⌘1–9", "jump to account"), ("⌘F", "search"), ("gg / G", "top / bottom"),
