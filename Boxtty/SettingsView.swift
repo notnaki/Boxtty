@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var sigAccount = ""   // "" = global default; else an account email
+    @State private var addAccount = false
 
     private let presets: [(String, Color)] = [
         ("blue", Color(hex: 0x2F5BF1)), ("amber", Color(hex: 0xE08A2B)), ("green", Color(hex: 0x3FB36B)),
@@ -65,6 +66,26 @@ struct SettingsView: View {
                                 Text("\(Int(config.radius))").font(Theme.mono(11)).foregroundStyle(Theme.muted)
                             }
                         }
+                        row("font") {
+                            Picker("", selection: $config.fontDesign) {
+                                Text("mono").tag("monospaced"); Text("sans").tag("sans")
+                                Text("rounded").tag("rounded"); Text("serif").tag("serif")
+                            }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
+                        }
+                    }
+
+                    section("accounts") {
+                        ForEach(state.accounts) { a in
+                            HStack(spacing: 10) {
+                                Circle().fill(Theme.accountTint(a.id)).frame(width: 20, height: 20)
+                                    .overlay(Text(a.avatarInitials).font(Theme.mono(8, .bold)).foregroundStyle(.white))
+                                Text(a.email).font(Theme.mono(12)).foregroundStyle(Theme.body)
+                                Spacer()
+                            }
+                        }
+                        Button { addAccount = true } label: {
+                            Label("add account", systemImage: "plus").font(Theme.mono(12))
+                        }.buttonStyle(.bordered).tint(config.accent)
                     }
 
                     section("mail") {
@@ -207,6 +228,7 @@ struct SettingsView: View {
             .padding(.horizontal, 24).padding(.vertical, 14)
         }
         .frame(width: 460, height: 620).background(Theme.surface)
+        .sheet(isPresented: $addAccount) { ConnectAccountView() }
         .onDisappear { config.save() }
     }
 
