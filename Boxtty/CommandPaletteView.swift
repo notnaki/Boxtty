@@ -17,7 +17,6 @@ struct CommandPaletteView: View {
     private var actions: [PaletteAction] {
         var base = [
             PaletteAction(label: "compose new message", hint: "⌘N") { state.compose() },
-            PaletteAction(label: "go to all inboxes", hint: "⌘0") { state.scope = .allInboxes; state.back() },
             PaletteAction(label: "split reading pane", hint: "⌘D") { state.split() },
             PaletteAction(label: "toggle sidebar", hint: "⌘B") { state.sidebarCollapsed.toggle() },
             PaletteAction(label: "toggle density", hint: "⇧⌘D") { config.compact.toggle() },
