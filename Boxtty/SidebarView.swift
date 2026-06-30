@@ -7,10 +7,14 @@ struct SidebarView: View {
     // per-account mailbox list (Snoozed/Trash live elsewhere; Trash shows up as a Gmail label)
     private let accountFolders: [Folder] = [.inbox, .starred, .drafts, .sent, .archive]
     private var snoozedCount: Int { state.threads.filter { $0.snoozedUntil != nil && !$0.trashed }.count }
-    // the single account whose mailboxes/labels are shown: the selected one, or the only one
+    // the single account whose mailboxes/labels are shown: the selected one, else the first
     private var shownAccount: Account? {
-        if case .account(let id) = state.scope { return state.accounts.first { $0.id == id } }
-        return state.accounts.count == 1 ? state.accounts.first : nil
+        if case .account(let id) = state.scope, let a = state.accounts.first(where: { $0.id == id }) { return a }
+        return state.accounts.first
+    }
+    // never land on the unified/all-inboxes view — open straight into an account
+    private func landOnAccount() {
+        if case .allInboxes = state.scope, let first = state.accounts.first { state.go(scope: .account(first.id)) }
     }
 
     var body: some View {
@@ -19,18 +23,13 @@ struct SidebarView: View {
                 ComposeButton()
                 SearchButton().padding(.top, 7).padding(.bottom, 4)
 
-                // cross-account rows (no count chip — the unified inbox number isn't actionable)
-                Row(icon: "circle.circle", label: "Unified Inbox",
-                    selected: state.scope == .allInboxes && state.folder == .inbox) {
-                    state.scope = .allInboxes; state.go(.inbox)
-                }
                 Row(icon: "alarm", label: "Snoozed",
                     selected: state.folder == .snoozed, badge: snoozedCount) {
-                    state.scope = .allInboxes; state.go(.snoozed)
+                    state.go(.snoozed)
                 }
 
                 // Show ONLY the account you're currently in — switch accounts with the bottom
-                // blobs (or ⌥←/→). A single-account setup always shows that one.
+                // blobs (or ⌥←/→). There is no unified/all-inboxes view.
                 if let acc = shownAccount {
                     AccountSection(acc: acc, folders: accountFolders)
                 }
@@ -48,6 +47,8 @@ struct SidebarView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.clear)
+        .onAppear { landOnAccount() }
+        .onChange(of: state.accounts.map(\.id)) { landOnAccount() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Rectangle().fill(Theme.lineSoft).frame(height: 1)
