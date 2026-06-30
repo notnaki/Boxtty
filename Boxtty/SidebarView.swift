@@ -14,28 +14,21 @@ struct SidebarView: View {
                 ComposeButton()
                 SearchButton().padding(.top, 7).padding(.bottom, 4)
 
-                // cross-account rows
+                // cross-account rows (no count chip — the unified inbox number isn't actionable)
                 Row(icon: "circle.circle", label: "Unified Inbox",
-                    selected: state.scope == .allInboxes && state.folder == .inbox,
-                    badge: state.inboxUnread) { state.scope = .allInboxes; state.go(.inbox) }
+                    selected: state.scope == .allInboxes && state.folder == .inbox) {
+                    state.scope = .allInboxes; state.go(.inbox)
+                }
                 Row(icon: "alarm", label: "Snoozed",
                     selected: state.folder == .snoozed, badge: snoozedCount) {
                     state.scope = .allInboxes; state.go(.snoozed)
                 }
 
-                // one self-contained block per account
+                // one self-contained block per account — its mailboxes AND its labels live here
                 ForEach(state.accounts) { acc in
                     AccountSection(acc: acc, folders: accountFolders)
                 }
 
-                if state.hasLabels {
-                    LabelsHeader()
-                    ForEach(state.allLabelNames, id: \.self) { name in
-                        Row(icon: "number", label: name, indent: true) {
-                            state.search = name.contains(" ") ? "label:\"\(name)\"" : "label:\(name)"
-                        }
-                    }
-                }
                 if !state.savedSearches.isEmpty {
                     SectionHeader("searches")
                     ForEach(state.savedSearches, id: \.self) { q in
@@ -79,6 +72,14 @@ private struct AccountSection: View {
             Row(icon: AccountSection.icon(f), label: f.title.capitalized,
                 selected: state.scope == .account(acc.id) && state.folder == f,
                 indent: true) { state.scope = .account(acc.id); state.go(f) }
+        }
+        // this account's labels, scoped to it (search runs within the account)
+        let labels = state.labels(for: acc.id).values.filter { !$0.isEmpty }.sorted { $0.lowercased() < $1.lowercased() }
+        ForEach(labels, id: \.self) { name in
+            Row(icon: "number", label: name, indent: true) {
+                state.scope = .account(acc.id)
+                state.search = name.contains(" ") ? "label:\"\(name)\"" : "label:\(name)"
+            }
         }
     }
     // sidebar-specific glyphs, closer to the mockup than the generic Folder.icon
@@ -158,21 +159,6 @@ private struct CountPill: View {
             .font(Theme.mono(10, .medium)).foregroundStyle(Theme.muted)
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(Theme.surface3, in: Capsule())
-    }
-}
-
-private struct LabelsHeader: View {
-    @EnvironmentObject var state: AppState
-    var body: some View {
-        HStack {
-            Text("LABELS").font(Theme.label()).tracking(1.2).foregroundStyle(Theme.faint)
-            Spacer()
-            Button { state.newLabelOpen = true } label: {
-                Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
-                    .frame(width: 18, height: 18).background(Theme.surface2, in: Circle())
-            }.buttonStyle(.plain).help("new label")
-        }
-        .padding(.horizontal, 8).padding(.top, 18).padding(.bottom, 5)
     }
 }
 
