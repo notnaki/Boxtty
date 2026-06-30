@@ -7,6 +7,11 @@ struct SidebarView: View {
     // per-account mailbox list (Snoozed/Trash live elsewhere; Trash shows up as a Gmail label)
     private let accountFolders: [Folder] = [.inbox, .starred, .drafts, .sent, .archive]
     private var snoozedCount: Int { state.threads.filter { $0.snoozedUntil != nil && !$0.trashed }.count }
+    // the single account whose mailboxes/labels are shown: the selected one, or the only one
+    private var shownAccount: Account? {
+        if case .account(let id) = state.scope { return state.accounts.first { $0.id == id } }
+        return state.accounts.count == 1 ? state.accounts.first : nil
+    }
 
     var body: some View {
         ScrollView {
@@ -24,8 +29,9 @@ struct SidebarView: View {
                     state.scope = .allInboxes; state.go(.snoozed)
                 }
 
-                // one self-contained block per account — its mailboxes AND its labels live here
-                ForEach(state.accounts) { acc in
+                // Show ONLY the account you're currently in — switch accounts with the bottom
+                // blobs (or ⌥←/→). A single-account setup always shows that one.
+                if let acc = shownAccount {
                     AccountSection(acc: acc, folders: accountFolders)
                 }
 
@@ -67,11 +73,10 @@ private struct AccountSection: View {
 
     var body: some View {
         AccountHeader(acc: acc) { state.scope = .account(acc.id); state.go(.inbox) }
-            .padding(.top, 12)
+            .padding(.top, 10)
         ForEach(folders, id: \.self) { f in
             Row(icon: AccountSection.icon(f), label: f.title.capitalized,
-                selected: state.scope == .account(acc.id) && state.folder == f,
-                indent: true) { state.scope = .account(acc.id); state.go(f) }
+                selected: state.folder == f, indent: true) { state.scope = .account(acc.id); state.go(f) }
         }
         // this account's labels, scoped to it (search runs within the account)
         let labels = state.labels(for: acc.id).values.filter { !$0.isEmpty }.sorted { $0.lowercased() < $1.lowercased() }
@@ -106,7 +111,7 @@ private struct AccountHeader: View {
             HStack(spacing: 10) {
                 Circle().fill(Theme.accountTint(acc.id)).frame(width: 26, height: 26)
                     .overlay(Text(acc.avatarInitials).font(Theme.mono(10, .bold)).foregroundStyle(.white))
-                Text(acc.displayName).font(Theme.mono(13, .semibold)).foregroundStyle(Theme.text)
+                Text(acc.displayName).font(Theme.mono(13, .bold)).foregroundStyle(Theme.text)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
                 let u = state.accountUnread(acc.id)
