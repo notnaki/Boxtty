@@ -49,12 +49,23 @@ enum Theme {
     static let accentLine  = Color(hex: 0x2F5BF1, alpha: 0.40)
     static let onAccent    = Color.white
 
-    static let wordmark = Font.system(size: 13, weight: .semibold, design: .monospaced)
+    /// UI font design, picked in Settings. Config sets this on load/change; views observing
+    /// Config re-render and pick up the new value through the Theme.mono/label helpers below.
+    static var fontDesign: Font.Design = .monospaced
+    static func applyFontDesign(_ s: String) {
+        switch s {
+        case "sans":    fontDesign = .default
+        case "rounded": fontDesign = .rounded
+        case "serif":   fontDesign = .serif
+        default:        fontDesign = .monospaced
+        }
+    }
+    static var wordmark: Font { .system(size: 13, weight: .semibold, design: fontDesign) }
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        .system(size: size, weight: weight, design: fontDesign)
     }
     static func label(_ size: CGFloat = 9.5) -> Font {
-        .system(size: size, weight: .semibold, design: .monospaced)
+        .system(size: size, weight: .semibold, design: fontDesign)
     }
 
     static let accountTints: [Color] = [

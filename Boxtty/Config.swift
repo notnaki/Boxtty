@@ -20,6 +20,9 @@ final class Config: ObservableObject {
     }()
     @Published var dividerWidth: CGFloat = 8
     @Published var fontSize: CGFloat = 13
+    @Published var fontDesign: String = "monospaced" {   // monospaced | sans | rounded | serif
+        didSet { Theme.applyFontDesign(fontDesign) }
+    }
     @Published var compact: Bool = false
 
     // mail behavior
@@ -90,6 +93,7 @@ final class Config: ObservableObject {
         accent = "\(Config.hex(accent))"
         radius = \(Int(radius))
         font_size = \(Int(fontSize))
+        font = "\(fontDesign)"
 
         [layout]
         density = "\(compact ? "compact" : "comfortable")"
@@ -147,6 +151,7 @@ final class Config: ObservableObject {
         if let s = kv["layout.sidebar_width"], let v = Double(s) { sidebarWidth = max(180, min(420, CGFloat(v))) }
         if let d = kv["layout.divider_width"], let v = Double(d) { dividerWidth = CGFloat(v) }
         if let f = kv["theme.font_size"], let v = Double(f) { fontSize = CGFloat(v) }
+        if let fd = kv["theme.font"] { fontDesign = fd }   // didSet pushes it into Theme
         if let den = kv["layout.density"] { compact = den == "compact" }
         if let b = kv["mail.mark_read_on_open"] { markReadOnOpen = (b == "true") }
         if let b = kv["mail.notify_on_arrival"] { notifyOnArrival = (b == "true") }

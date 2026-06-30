@@ -10,6 +10,14 @@ struct Account: Identifiable, Hashable {
     var email: String
     var provider: Provider
     var initial: String { String(email.first ?? "?").uppercased() }
+    /// Local part of the address, shown as the account's name in the sidebar (e.g. "jr.nuhnaci").
+    var displayName: String { String(email.prefix { $0 != "@" }) }
+    /// 1–2 letter avatar initials: first letter of the first two name tokens, else the first two chars.
+    var avatarInitials: String {
+        let toks = displayName.split { !$0.isLetter && !$0.isNumber }.filter { !$0.isEmpty }
+        if toks.count >= 2 { return (String(toks[0].first!) + String(toks[1].first!)).uppercased() }
+        return String(displayName.prefix(2)).uppercased()
+    }
 }
 
 struct MailThread: Identifiable, Hashable, Codable {
