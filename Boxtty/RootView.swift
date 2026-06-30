@@ -157,9 +157,9 @@ struct RootView: View {
         .onKeyPress { handleKey($0) }
         .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
         .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
-        .onChange(of: state.composeOpen) { if !state.composeOpen { keyFocus = true } }
-        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
-        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
+        .onChange(of: state.composeOpen) { keyFocus = !state.composeOpen }   // release root key focus so the compose overlay owns the keyboard
+        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = !state.composeOpen } }   // ⌘, can open settings over compose; don't steal its focus on close
+        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = !state.composeOpen } }
         .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }
         .onChange(of: state.aiOpen) { if !state.aiOpen { keyFocus = true } }
         .onChange(of: state.filtersOpen) { if !state.filtersOpen { keyFocus = true } }
@@ -167,7 +167,6 @@ struct RootView: View {
         .onChange(of: state.helpOpen) { if !state.helpOpen { keyFocus = true } }
         .onChange(of: state.newLabelOpen) { if !state.newLabelOpen { keyFocus = true } }
         .preferredColorScheme(config.colorScheme)
-        .sheet(isPresented: $state.composeOpen) { ComposeView() }
         .sheet(isPresented: $state.connectOpen) { ConnectAccountView() }
         .sheet(isPresented: $state.settingsOpen) { SettingsView() }
         .sheet(isPresented: $state.snoozePickerOpen) { SnoozePickerView() }
@@ -178,5 +177,6 @@ struct RootView: View {
         .sheet(isPresented: $state.filtersOpen) { FiltersView() }
         .overlay(alignment: .bottom) { ToastView(state: state, config: config) }
         .overlay { if state.paletteOpen { CommandPaletteView() } }
+        .overlay { if state.composeOpen { ComposeView().transition(.opacity) } }
     }
 }
