@@ -90,9 +90,34 @@ struct SettingsView: View {
 
                     section("mail") {
                         toggleRow("mark read on open", $config.markReadOnOpen, "open a message and it's marked read")
-                        toggleRow("notify on new mail", $config.notifyOnArrival, "desktop notification when mail arrives and boxtty is in the background")
                         toggleRow("dark email", $config.darkEmail, "blend HTML mail into the dark UI (off = white paper card)")
                         toggleRow("block remote images", $config.blockRemoteImages, "hide tracking pixels and remote images until you tap show images")
+                    }
+
+                    section("notifications") {
+                        toggleRow("notify on new mail", $config.notifyOnArrival, "desktop notification when mail arrives and boxtty is in the background")
+                        if config.notifyOnArrival {
+                            ForEach(state.accounts) { a in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(a.email).font(Theme.mono(11)).foregroundStyle(Theme.muted)
+                                    HStack(spacing: 6) {
+                                        ForEach(Config.categories, id: \.self) { cat in
+                                            let on = config.notifyEnabled(a.email, cat)
+                                            Button { config.setNotify(a.email, cat, !on) } label: {
+                                                Text(cat).font(Theme.mono(10))
+                                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                                    .background(on ? config.accent.opacity(0.18) : Theme.surface2, in: Capsule())
+                                                    .foregroundStyle(on ? config.accent : Theme.faint)
+                                                    .overlay(Capsule().stroke(on ? config.accent.opacity(0.4) : Theme.lineSoft, lineWidth: 1))
+                                            }.buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                            if state.accounts.isEmpty {
+                                Text("connect an account to pick categories per account").font(Theme.mono(10.5)).foregroundStyle(Theme.faint)
+                            }
+                        }
                     }
 
                     section("compose") {

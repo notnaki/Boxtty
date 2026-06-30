@@ -392,7 +392,7 @@ final class AppState: ObservableObject {
                 toast = Toast(text: arrived.count == 1 ? "new · \(arrived[0].sender)" : "\(arrived.count) new messages", undoable: false)
             }
         } else if configRef?.notifyOnArrival ?? true {
-            for t in arrived.prefix(5) {
+            for t in arrived.prefix(5) where configRef?.notifyAllowed(accountEmail(t.accountId), t.triage) ?? true {
                 let c = UNMutableNotificationContent()
                 c.title = t.sender; c.subtitle = t.subject; c.body = t.snippet; c.sound = .default
                 c.userInfo = ["threadId": t.id]
