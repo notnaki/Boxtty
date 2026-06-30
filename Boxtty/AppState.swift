@@ -977,9 +977,9 @@ let nc = UNUserNotificationCenter.current()
         return s.isEmpty ? "\n\n" : "\n\n-- \n\(s)\n\n"
     }
     private func composeHTML(_ body: String) -> String {
-        (configRef?.markdownCompose ?? true) ? GmailSource.markdownToHTML(body) : GmailSource.plainToHTML(body)
+        GmailSource.bodyHTML(body, markdown: configRef?.markdownCompose ?? true)
     }
-    func compose() { composeGen += 1; composeSeed = ComposeSeed(body: composePrefix()); composeOpen = true }
+    func compose() { composeGen += 1; composeSeed = ComposeSeed(body: composePrefix(), fromEmail: accountEmail(scopeAccountId)); composeOpen = true }  // default From = the mailbox you're viewing
     func composeNew(to: String, subject: String, body: String) {  // bumps gen so a prior forward's async attachment fill can't leak in
         composeGen += 1; composeSeed = ComposeSeed(to: to, subject: subject, body: body); composeOpen = true
     }
@@ -1031,11 +1031,17 @@ let nc = UNUserNotificationCenter.current()
     }
     private func prefixed(_ s: String, _ p: String) -> String { s.lowercased().hasPrefix(p) ? s : "\(p) \(s)" }
     private func quote(_ t: MailThread) -> String {
-        let body = bodies[t.id]?.first?.bodyText ?? t.snippet
-        let header = "> on \(shortTime(t.date)), \(t.sender) wrote:"
+        let latest = bodies[t.id]?.last ?? bodies[t.id]?.first
+        let body = latest?.bodyText ?? t.snippet
+        let who = (latest?.fromEmail ?? t.fromEmail).map { "\(t.sender) <\($0)>" } ?? t.sender
+        let header = "On \(AppState.quoteDate.string(from: t.date)), \(who) wrote:"
         let quoted = body.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
         return header + "\n" + quoted
     }
+    // "On Mon, Jun 30, 2026 at 6:56 PM" — Gmail-style attribution line
+    private static let quoteDate: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "EEE, MMM d, yyyy 'at' h:mm a"; return f
+    }()
     func send(to: String, subject: String, body: String, cc: String = "", bcc: String = "",
               inReplyTo: String? = nil, references: String? = nil, threadGmailId: String? = nil, from: String? = nil, attachments: [OutgoingAttachment] = [],
               reloadAfter: Bool = true) {

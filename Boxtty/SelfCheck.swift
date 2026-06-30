@@ -224,6 +224,9 @@ enum SelfCheck {
         check(GmailSource.markdownToHTML("[x](https://y.com)").contains("<a href=\"https://y.com\">x</a>"), "md: link")
         check(GmailSource.markdownToHTML("`c`").contains("<code>c</code>"), "md: code")
         check(!GmailSource.markdownToHTML("a * b *").contains("<em>"), "md: spaced asterisks not italic")
+        let q = GmailSource.bodyHTML("hi\n> On x wrote:\n> line1", markdown: true)
+        check(q.contains("<blockquote") && q.contains("line1") && !q.contains("&gt; line1"), "compose: > lines become a real blockquote, not literal &gt;")
+        check(GmailSource.bodyHTML(">> deep", markdown: false).contains("<blockquote class=\"gmail_quote\" style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\"><blockquote"), "compose: nested quotes nest blockquotes")
 
         // ── multi-account routing (prefix/split) ──
         check(AggregateSource.prefix(2, "abc") == "2\u{1}abc", "multi: prefix encodes account")
