@@ -233,7 +233,7 @@ enum SelfCheck {
         // ── contact autocomplete ──
         check(ContactBook.parse("Ada Lovelace <ada@x.io>") == ("Ada Lovelace", "ada@x.io"), "contacts: parse name <email>")
         check(ContactBook.parse("bare@x.io") == ("", "bare@x.io"), "contacts: parse bare email")
-        let cb = ContactBook()
+        let cb = ContactBook(persisted: false)   // isolated: don't load the real contacts.json
         cb.remember(name: "Ada Lovelace", email: "ada@x.io")
         cb.remember(name: "Adam", email: "adam@y.io")
         check(cb.suggest("ada").first?.email == "ada@x.io", "contacts: prefix match ranks first")

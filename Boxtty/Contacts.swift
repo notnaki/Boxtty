@@ -17,7 +17,11 @@ final class ContactBook {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/boxtty/contacts.json")
     }
 
-    init() { byEmail = (try? Data(contentsOf: Self.url)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
+    // persisted: false ⇒ start empty without reading contacts.json (isolated for tests)
+    init(persisted: Bool = true) {
+        guard persisted else { return }
+        byEmail = (try? Data(contentsOf: Self.url)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    }
 
     func remember(name: String, email: String) {
         let e = email.lowercased().trimmingCharacters(in: .whitespaces)
