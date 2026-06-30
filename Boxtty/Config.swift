@@ -28,6 +28,23 @@ final class Config: ObservableObject {
     // mail behavior
     @Published var markReadOnOpen: Bool = true
     @Published var notifyOnArrival: Bool = true
+    // per-account category allow-list for notifications (email → enabled categories). Absent ⇒ all.
+    @Published var notifyCategories: [String: [String]] = [:]
+    static let categories = ["primary", "social", "promotions", "updates", "forums"]
+    /// Should an arriving thread (this account, this Gmail category) raise a notification?
+    func notifyAllowed(_ email: String?, _ triage: String?) -> Bool {
+        guard let e = email?.lowercased(), let cats = notifyCategories[e] else { return true }
+        return cats.contains(triage ?? "primary")
+    }
+    func notifyEnabled(_ email: String, _ category: String) -> Bool {
+        notifyCategories[email.lowercased()]?.contains(category) ?? true   // no prefs yet ⇒ everything on
+    }
+    func setNotify(_ email: String, _ category: String, _ on: Bool) {
+        let e = email.lowercased()
+        var cats = Set(notifyCategories[e] ?? Config.categories)
+        if on { cats.insert(category) } else { cats.remove(category) }
+        notifyCategories[e] = Config.categories.filter { cats.contains($0) }   // keep canonical order
+    }
     @Published var darkEmail: Bool = true
     @Published var blockRemoteImages: Bool = true   // privacy: hide remote images until asked
     // compose
@@ -71,6 +88,7 @@ final class Config: ObservableObject {
     static var signaturePath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signature.txt") }
     static var signaturesPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("signatures.json") }
     static var aiKeyPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("ai-key.txt") }
+    static var notifyPath: URL { Config.path.deletingLastPathComponent().appendingPathComponent("notify.json") }
 
     private var fileWatch: DispatchSourceFileSystemObject?
     private var dirWatch: DispatchSourceFileSystemObject?
@@ -132,6 +150,7 @@ final class Config: ObservableObject {
         let sigs = signatures.filter { !$0.value.isEmpty }
         try? JSONEncoder().encode(sigs).write(to: Config.signaturesPath)
         try? aiKey.write(to: Config.aiKeyPath, atomically: true, encoding: .utf8)
+        try? JSONEncoder().encode(notifyCategories).write(to: Config.notifyPath)
     }
 
     static func hex(_ c: Color) -> String {
@@ -165,6 +184,7 @@ final class Config: ObservableObject {
         if let p = kv["sync.poll_seconds"], let v = Int(p) { pollSeconds = max(5, min(300, v)) }
         signature = (try? String(contentsOf: Config.signaturePath, encoding: .utf8)) ?? signature
         if let d = try? Data(contentsOf: Config.signaturesPath), let m = try? JSONDecoder().decode([String: String].self, from: d) { signatures = m }
+        if let d = try? Data(contentsOf: Config.notifyPath), let m = try? JSONDecoder().decode([String: [String]].self, from: d) { notifyCategories = m }
         aiKey = (try? String(contentsOf: Config.aiKeyPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? aiKey
         if let pv = kv["ai.provider"], !pv.isEmpty { aiProvider = pv }
         if let bu = kv["ai.base_url"] { aiBaseUrl = bu }
