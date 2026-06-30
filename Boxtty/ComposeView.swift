@@ -31,8 +31,9 @@ struct ComposeView: View {
         let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         attachments.append(OutgoingAttachment(filename: url.lastPathComponent, mimeType: mime, data: data))
     }
-    // Gmail rejects messages whose attachments exceed ~25 MB — block the send before it bounces.
-    private static let attachmentLimit = 25 * 1024 * 1024
+    // Gmail's ~25 MB cap is on the WHOLE message AFTER base64, which inflates attachment bytes by ~4/3,
+    // so the raw-bytes ceiling is ~18 MB. Block the send before Gmail bounces it.
+    private static let attachmentLimit = 18 * 1024 * 1024
     private var attachmentBytes: Int { attachments.reduce(0) { $0 + $1.data.count } }
     private var withinAttachmentLimit: Bool { attachmentBytes <= Self.attachmentLimit }
     // need a recipient, and every typed address (to/cc/bcc) must look valid — catches typos before a silent bounce
@@ -150,7 +151,7 @@ struct ComposeView: View {
                     .disabled(!canSend).help("Send this reply and archive the conversation")
                 }
                 if !withinAttachmentLimit {
-                    Text("attachments exceed 25 MB").font(Theme.mono(10.5)).foregroundStyle(.red.opacity(0.8))
+                    Text("attachments too large — Gmail caps messages at 25 MB").font(Theme.mono(10.5)).foregroundStyle(.red.opacity(0.8))
                 } else if !to.trimmingCharacters(in: .whitespaces).isEmpty && !canSend {
                     Text("check the address").font(Theme.mono(10.5)).foregroundStyle(.red.opacity(0.8))
                 }
