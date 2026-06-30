@@ -158,8 +158,8 @@ struct RootView: View {
         .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
         .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
         .onChange(of: state.composeOpen) { keyFocus = !state.composeOpen }   // release root key focus so the compose overlay owns the keyboard
-        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
-        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
+        .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = !state.composeOpen } }   // ⌘, can open settings over compose; don't steal its focus on close
+        .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = !state.composeOpen } }
         .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }
         .onChange(of: state.aiOpen) { if !state.aiOpen { keyFocus = true } }
         .onChange(of: state.filtersOpen) { if !state.filtersOpen { keyFocus = true } }
