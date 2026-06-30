@@ -111,6 +111,7 @@ struct ThreadDetailView: View {
                 iconButton("trash", help: "Trash (⌫)") { state.trash(thread.id) }
             }
             Divider().frame(height: 16).overlay(Theme.line).padding(.horizontal, 4)
+            iconButton("wand.and.stars", help: "AI reply — draft a reply with AI") { state.runAI(.smartReply, thread) }
             iconButton("arrowshape.turn.up.left", help: "Reply (r)") { state.reply(thread) }
             iconButton("arrowshape.turn.up.left.2", help: "Reply all (a)") { state.replyAll(thread) }
             iconButton("arrowshape.turn.up.right", help: "Forward (f)") { state.forward(thread) }
