@@ -7,7 +7,11 @@ final class AppState: ObservableObject {
     @Published var accounts: [Account] = Mock.accounts
     @Published var threads: [MailThread] = Mock.threads { didSet { onThreadsChanged() } }
 
-    @Published var scope: MailboxScope = .allInboxes
+    @Published var scope: MailboxScope = .allInboxes {
+        // No unified/all-inboxes view: any attempt to select it snaps to an account. (The initial
+        // .allInboxes is bounced once accounts load — didSet doesn't fire on the declared value.)
+        didSet { if case .allInboxes = scope, let first = accounts.first { scope = .account(first.id) } }
+    }
     @Published var folder: Folder = .inbox
     @Published var inboxCategory: InboxCategory = .all
     @Published var unreadOnly = false
@@ -1121,7 +1125,7 @@ let nc = UNUserNotificationCenter.current()
 
     // ── Arc-style account switching ───────────────────────────────────────
     /// All switchable scopes in order: all-inboxes first, then each account.
-    var orderedScopes: [MailboxScope] { [.allInboxes] + accounts.map { .account($0.id) } }
+    var orderedScopes: [MailboxScope] { accounts.map { .account($0.id) } }   // accounts only — no unified view
     /// Switch to the next/previous account scope (wraps). `dir`: +1 next, -1 prev.
     func cycleScope(_ dir: Int) {
         // With a single account, "all inboxes" and that account show the same mail — cycling between them

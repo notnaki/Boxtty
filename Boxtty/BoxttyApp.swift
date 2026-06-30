@@ -29,7 +29,6 @@ struct BoxttyApp: App {
             }
             CommandMenu("Go") {
                 Button("Command Palette") { state.paletteOpen.toggle() }.keyboardShortcut("k", modifiers: .command)
-                Button("All Inboxes") { state.scope = .allInboxes; state.back() }.keyboardShortcut("0", modifiers: .command)
                 Button("Toggle Sidebar") { state.sidebarCollapsed.toggle() }.keyboardShortcut("b", modifiers: .command)
                 Button("Toggle Density") { config.compact.toggle() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Divider()
