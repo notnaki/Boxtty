@@ -224,7 +224,7 @@ private struct SearchButton: View {
 /// wider, fully saturated, and ringed; click to switch scope.
 private struct AccountBlobs: View {
     @EnvironmentObject var state: AppState
-    private var scopes: [MailboxScope] { [.allInboxes] + state.accounts.map { .account($0.id) } }
+    private var scopes: [MailboxScope] { state.accounts.map { .account($0.id) } }   // account switcher only; "all inboxes" lives in the Unified Inbox row
     var body: some View {
         HStack(spacing: 8) {
             ForEach(Array(scopes.enumerated()), id: \.offset) { _, sc in blob(sc) }
