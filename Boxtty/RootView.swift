@@ -157,7 +157,7 @@ struct RootView: View {
         .onKeyPress { handleKey($0) }
         .onAppear { keyFocus = true; state.configRef = config; state.refreshBadge(); state.autoConnect(); state.startControl() }
         .onChange(of: state.paletteOpen) { if !state.paletteOpen { keyFocus = true } }
-        .onChange(of: state.composeOpen) { if !state.composeOpen { keyFocus = true } }
+        .onChange(of: state.composeOpen) { keyFocus = !state.composeOpen }   // release root key focus so the compose overlay owns the keyboard
         .onChange(of: state.settingsOpen) { if !state.settingsOpen { keyFocus = true } }
         .onChange(of: state.connectOpen) { if !state.connectOpen { keyFocus = true } }
         .onChange(of: state.scheduledOpen) { if !state.scheduledOpen { keyFocus = true } }

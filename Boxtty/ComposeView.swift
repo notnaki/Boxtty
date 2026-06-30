@@ -60,7 +60,7 @@ struct ComposeView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider().overlay(Theme.lineSoft)
             VStack(spacing: 0) {
-                RecipientField(label: "to", text: $to) {
+                RecipientField(label: "to", text: $to, autofocus: state.composeSeed.to.isEmpty) {
                     if !showCcBcc {
                         Button("cc/bcc") { showCcBcc = true }.buttonStyle(.plain).font(Theme.mono(11)).foregroundStyle(config.accent)
                     }
@@ -242,12 +242,13 @@ struct ComposeView: View {
 private struct RecipientField<Trailing: View>: View {
     let label: String
     @Binding var text: String
+    var autofocus = false
     @ViewBuilder var trailing: () -> Trailing
     @FocusState private var focused: Bool
     @State private var sel = 0
 
-    init(label: String, text: Binding<String>, @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }) {
-        self.label = label; self._text = text; self.trailing = trailing
+    init(label: String, text: Binding<String>, autofocus: Bool = false, @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }) {
+        self.label = label; self._text = text; self.autofocus = autofocus; self.trailing = trailing
     }
 
     private var tokens: [String] { text.components(separatedBy: ",") }
@@ -261,6 +262,7 @@ private struct RecipientField<Trailing: View>: View {
         HStack(spacing: 8) {
             Text(label).font(Theme.mono(11)).foregroundStyle(Theme.faint).frame(width: 52, alignment: .leading)
             TextField("", text: $text).textFieldStyle(.plain).font(Theme.mono(12.5)).focused($focused)
+                .onAppear { if autofocus { DispatchQueue.main.async { focused = true } } }   // overlay has no auto-focus; grab it for a new message
                 .onChange(of: token) { sel = 0 }
                 .onKeyPress(.downArrow) { guard !matches.isEmpty else { return .ignored }; sel = min(sel + 1, matches.count - 1); return .handled }
                 .onKeyPress(.upArrow)   { guard !matches.isEmpty else { return .ignored }; sel = max(sel - 1, 0); return .handled }
