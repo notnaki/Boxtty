@@ -444,6 +444,30 @@ allRecipients: Self.addresses(header("to")) + Self.addresses(header("cc")),
         sub("`([^`]+)`", "<code>$1</code>")                                                         // `code`
         return html
     }
+    /// Compose body ⇒ HTML: runs of `>`-quoted lines become Gmail-style <blockquote>s
+    /// (recursing for nesting), other lines go through markdown or plain conversion.
+    /// Without this, `>` quote prefixes get escaped to literal `&gt;` in the sent mail.
+    static func bodyHTML(_ text: String, markdown: Bool) -> String {
+        let lines = text.components(separatedBy: "\n")
+        var out = "", i = 0
+        while i < lines.count {
+            if lines[i].hasPrefix(">") {
+                var block: [String] = []
+                while i < lines.count, lines[i].hasPrefix(">") {
+                    var l = lines[i]; l.removeFirst(); if l.hasPrefix(" ") { l.removeFirst() }
+                    block.append(l); i += 1
+                }
+                out += "<blockquote class=\"gmail_quote\" style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">"
+                out += bodyHTML(block.joined(separator: "\n"), markdown: markdown)
+                out += "</blockquote>"
+            } else {
+                var block: [String] = []
+                while i < lines.count, !lines[i].hasPrefix(">") { block.append(lines[i]); i += 1 }
+                out += markdown ? markdownToHTML(block.joined(separator: "\n")) : plainToHTML(block.joined(separator: "\n"))
+            }
+        }
+        return out
+    }
     /// Plain text ⇒ a minimal, safe HTML alternative (escape, then newlines to <br>).
     static func plainToHTML(_ text: String) -> String {
         let esc = text.replacingOccurrences(of: "&", with: "&amp;")
