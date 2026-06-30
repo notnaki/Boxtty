@@ -1075,12 +1075,16 @@ let nc = UNUserNotificationCenter.current()
                 else { self.toast = Toast(text: "message sent", undoable: false) }
             } catch {
                 // Send failed: preserve the user's message by saving it as a draft so it's recoverable.
-                if let oid = optimisticId, let i = self.threads.firstIndex(where: { $0.id == oid }) { self.threads.remove(at: i) }
                 do {
                     try await self.source.saveDraft(msg)
+                    // draft is safely saved — only now drop the optimistic outbound thread
+                    if let oid = optimisticId, let i = self.threads.firstIndex(where: { $0.id == oid }) { self.threads.remove(at: i) }
                     self.toast = Toast(text: "send failed — saved to drafts", undoable: false)
                     if isReal { self.reload() }
-                } catch { self.toast = Toast(text: "send failed — couldn't save draft: \(error)", undoable: false) }
+                } catch {
+                    // couldn't even save a draft — KEEP the optimistic thread so the message isn't lost
+                    self.toast = Toast(text: "send failed — couldn't save draft: \(error)", undoable: false)
+                }
             }
         }
         let delay = isReal ? (configRef?.undoSendSeconds ?? 0) : 0
